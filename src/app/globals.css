@@ -9,6 +9,36 @@
   font-family: var(--font-fredoka), var(--font-nunito), ui-sans-serif, sans-serif;
 }
 
+html,
+body {
+  height: 100%;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition-property: transform, scale, background-color, border-color, color, opacity, box-shadow;
+  transition-duration: 120ms;
+}
+
+button:not(:disabled):active {
+  scale: 0.96;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 @keyframes pet-idle {
   0%, 100% {
     transform: translateY(0px) scaleY(1) scaleX(1);

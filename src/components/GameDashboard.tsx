@@ -28,7 +28,10 @@ import {
   ShoppingBag,
   Volume2,
   VolumeX,
+  Settings2,
+  X,
 } from "lucide-react";
+import { InstallAppButton } from "./PwaManager";
 import {
   BONUS_MESTRE_ESTACAO,
   COMIDAS_CATALOG,
@@ -102,6 +105,7 @@ export function GameDashboard({
   const [salvandoMissao, setSalvandoMissao] = useState(false);
   const [copiado, setCopiado] = useState(false);
   const [confirmarNovo, setConfirmarNovo] = useState(false);
+  const [opcoesAbertas, setOpcoesAbertas] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -453,51 +457,70 @@ export function GameDashboard({
 
   return (
     <main
-      className={`relative min-h-screen w-full bg-gradient-to-br ${estacaoInfo.gradienteFundo} px-3 py-4 sm:px-6 sm:py-6 flex flex-col items-center justify-between transition-colors duration-700 overflow-x-hidden`}
+      className={`relative h-[100dvh] w-full overflow-hidden select-none bg-gradient-to-br ${estacaoInfo.gradienteFundo} flex flex-col transition-colors duration-700`}
     >
       {/* Dynamic Outer Weather Particles */}
       <SeasonalAmbientOverlay estacao={perfil.estacao_atual} />
 
-      <div className="relative z-10 w-full max-w-2xl space-y-4">
-        {/* TOP UTILITY ROW WITH SOUND TOGGLE */}
-        <div className="flex items-center justify-between gap-2 px-1">
-          <div className="inline-flex items-center gap-2 bg-white/85 backdrop-blur-md px-3.5 py-1.5 rounded-full border-2 border-white shadow-sm">
-            <span className="text-base">🐾</span>
-            <span className="font-display font-bold text-sm text-slate-700">
+      {/* FIXED TOP APP HEADER */}
+      <div className="shrink-0 relative z-10 w-full max-w-2xl mx-auto px-3 pt-[max(0.5rem,env(safe-area-inset-top))] space-y-2">
+        {/* Top Utility Row: Brand, Install App, Sound & Options */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5 bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-full border-2 border-white shadow-sm min-w-0">
+            <span className="text-sm sm:text-base shrink-0">🐾</span>
+            <span className="font-display font-bold text-xs sm:text-sm text-slate-700 truncate">
               Pet das Estações
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={alternarSom}
-            aria-pressed={somAtivo}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border-2 font-display font-bold text-xs sm:text-sm shadow-sm transition cursor-pointer ${
-              somAtivo
-                ? "bg-emerald-500 hover:bg-emerald-600 text-white border-white"
-                : "bg-white/90 hover:bg-white text-slate-600 border-slate-200"
-            }`}
-          >
-            {somAtivo ? (
-              <>
-                <Volume2 className="w-4 h-4" />
-                <span>Som Ligado</span>
-              </>
-            ) : (
-              <>
-                <VolumeX className="w-4 h-4 text-rose-500" />
-                <span>Som Desligado</span>
-              </>
-            )}
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <InstallAppButton />
+
+            <button
+              type="button"
+              onClick={alternarSom}
+              aria-pressed={somAtivo}
+              aria-label={somAtivo ? "Desligar som" : "Ligar som"}
+              className={`inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full border-2 font-display font-bold text-xs shadow-sm transition cursor-pointer ${
+                somAtivo
+                  ? "bg-emerald-500 hover:bg-emerald-600 text-white border-white"
+                  : "bg-white/90 hover:bg-white text-slate-600 border-slate-200"
+              }`}
+            >
+              {somAtivo ? (
+                <>
+                  <Volume2 className="w-4 h-4" />
+                  <span className="hidden sm:inline">Som</span>
+                </>
+              ) : (
+                <>
+                  <VolumeX className="w-4 h-4 text-rose-500" />
+                  <span className="hidden sm:inline">Mudo</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmarNovo(false);
+                setOpcoesAbertas(true);
+              }}
+              aria-label="Opções e código do bichinho"
+              title="Opções e código salvo"
+              className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/90 hover:bg-white border-2 border-white text-slate-600 shadow-sm transition cursor-pointer"
+            >
+              <Settings2 className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        {/* TOP SEASON SELECTOR BAR */}
+        {/* Season Selector Bar */}
         <nav
           aria-label="Seletor de Estações do Ano"
-          className="bg-white/90 backdrop-blur-md rounded-3xl border-4 border-white shadow-[0_8px_24px_rgba(15,23,42,0.08)] p-2.5"
+          className="bg-white/90 backdrop-blur-md rounded-2xl border-2 border-white shadow-[0_6px_18px_rgba(15,23,42,0.07)] p-1.5"
         >
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-4 gap-1.5">
             {ESTACOES_LISTA.map((est) => {
               const info = ESTACOES_CONFIG[est];
               const ativa = perfil.estacao_atual === est;
@@ -508,21 +531,18 @@ export function GameDashboard({
                   type="button"
                   disabled={ocupado}
                   onClick={() => mudarEstacao(est)}
-                  className={`relative rounded-2xl py-2 px-1.5 sm:px-3 border-b-4 font-display font-bold text-xs sm:text-sm flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-all cursor-pointer disabled:opacity-70 ${
+                  className={`relative rounded-xl py-1.5 px-1 sm:px-2.5 border-b-[3px] font-display font-bold text-[11px] sm:text-sm flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-70 ${
                     ativa
-                      ? `bg-gradient-to-r ${info.corAtivo} shadow-md scale-[1.02]`
-                      : "bg-slate-50 hover:bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                      ? `bg-gradient-to-r ${info.corAtivo} shadow-sm`
+                      : "bg-slate-50/90 hover:bg-white text-slate-600 border-slate-200 hover:border-slate-300"
                   }`}
                 >
-                  <span className="flex items-center gap-1">
-                    {SEASON_ICONS[est]}
-                    <span className="hidden sm:inline">{info.emoji}</span>
-                  </span>
-                  <span>{info.nome}</span>
+                  <span className="shrink-0">{SEASON_ICONS[est]}</span>
+                  <span className="truncate">{info.nome}</span>
                   {trofeus > 0 && (
                     <span
                       title={`${info.tituloMestre} (${trofeus}x)`}
-                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold ${
+                      className={`text-[9px] px-1 rounded-full font-extrabold shrink-0 ${
                         ativa
                           ? "bg-white/25 text-white"
                           : "bg-amber-100 text-amber-800"
@@ -537,194 +557,126 @@ export function GameDashboard({
           </div>
         </nav>
 
-        {/* PET HEADER: Level, XP, Coins & Quick Missions Button */}
-        <header className="bg-white/90 backdrop-blur-md rounded-3xl border-4 border-white shadow-[0_10px_30px_rgba(15,23,42,0.08)] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-300 to-orange-400 text-white font-display font-bold text-xl flex items-center justify-center shadow-md border-2 border-white">
+        {/* Compact Pet Header: Level, XP & Coins */}
+        <header className="bg-white/90 backdrop-blur-md rounded-2xl border-2 border-white shadow-[0_6px_20px_rgba(15,23,42,0.07)] px-3 py-2.5 sm:px-4 sm:py-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-amber-300 to-orange-400 text-white font-display font-bold text-lg flex items-center justify-center shadow-sm border-2 border-white shrink-0">
                 {perfil.nivel}
               </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="font-display text-2xl font-bold text-slate-800 leading-none">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h1 className="font-display text-lg sm:text-xl font-bold text-slate-800 leading-none truncate">
                     {perfil.nome_pet}
                   </h1>
                   <span
-                    className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${estacaoInfo.corBadge}`}
+                    className={`text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full border shrink-0 ${estacaoInfo.corBadge}`}
                   >
                     {estacaoInfo.emoji} {PET_CATALOG[perfil.tipo_pet].nome}
                   </span>
                 </div>
-                <p className="text-xs font-bold text-slate-500 mt-1">
-                  Nível {perfil.nivel} • Cuidador: {perfil.nome_jogador}
+                <p className="text-[11px] font-bold text-slate-500 mt-0.5 truncate">
+                  Nível {perfil.nivel} • {perfil.nome_jogador}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 shrink-0">
               {totalTrofeus > 0 && (
                 <button
                   type="button"
                   onClick={() => setAbaAtiva("trofeus")}
-                  className="flex items-center gap-1.5 bg-violet-100 border-2 border-violet-300 rounded-2xl px-3 py-2 shadow-sm cursor-pointer hover:bg-violet-200 transition"
+                  className="flex items-center gap-1 bg-violet-100 border-2 border-violet-300 rounded-xl px-2.5 py-1 shadow-sm cursor-pointer hover:bg-violet-200 transition"
                   title="Abrir Sala de Troféus"
                 >
-                  <Trophy className="w-4 h-4 text-violet-600" />
-                  <span className="font-display text-base font-bold text-violet-900">
+                  <Trophy className="w-3.5 h-3.5 text-violet-600" />
+                  <span className="font-display text-sm font-bold text-violet-900">
                     {totalTrofeus}
                   </span>
                 </button>
               )}
 
-              <div className="flex items-center gap-2 bg-amber-100 border-2 border-amber-300 rounded-2xl px-3.5 py-2 shadow-sm">
-                <Coins className="w-5 h-5 text-amber-500 fill-amber-300" />
-                <span className="font-display text-lg font-bold text-amber-900">
+              <div className="flex items-center gap-1.5 bg-amber-100 border-2 border-amber-300 rounded-xl px-2.5 py-1 shadow-sm">
+                <Coins className="w-4 h-4 text-amber-500 fill-amber-300" />
+                <span className="font-display text-sm sm:text-base font-bold text-amber-900">
                   {perfil.moedas}
-                </span>
-                <span className="text-xs font-bold text-amber-700 hidden sm:inline">
-                  moedas
                 </span>
               </div>
             </div>
           </div>
 
-          {/* XP Progress Bar */}
-          <div className="mt-3">
-            <div className="flex justify-between items-center text-xs font-bold text-slate-600 mb-1">
-              <span className="flex items-center gap-1">
-                <Star className="w-3.5 h-3.5 text-purple-500 fill-purple-400" />
-                Experiência (XP)
-              </span>
-              <span>
-                {perfil.xp} / {xpNecessario} XP
-              </span>
-            </div>
-            <div className="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200 p-0.5">
+          {/* Slim XP Progress Bar */}
+          <div className="mt-2 flex items-center gap-2">
+            <span className="flex items-center gap-1 text-[11px] font-extrabold text-purple-600 shrink-0">
+              <Star className="w-3 h-3 text-purple-500 fill-purple-400" />
+              XP
+            </span>
+            <div className="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200 p-0.5">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-violet-400 via-fuchsia-400 to-pink-400 transition-all duration-500"
                 style={{ width: `${Math.max(4, xpPorcentagem)}%` }}
               />
             </div>
+            <span className="text-[11px] font-bold text-slate-500 shrink-0">
+              {perfil.xp}/{xpNecessario}
+            </span>
           </div>
         </header>
+      </div>
 
-        {/* CENTER STAGE: Dynamic Seasonal SVG Landscape + Animated Pet */}
-        <section
-          className={`relative overflow-hidden rounded-[2rem] border-4 border-white shadow-[0_16px_40px_rgba(15,23,42,0.12)] bg-gradient-to-b ${estacaoInfo.gradientePalco} px-4 pt-5 pb-6 flex flex-col items-center justify-between min-h-[300px] sm:min-h-[335px]`}
-        >
-          <SeasonalStageBackdrop estacao={perfil.estacao_atual} />
-
-          {/* Speech Bubble & Reward Toast */}
-          <div className="relative z-10 mb-1 max-w-md w-full flex flex-col items-center">
-            {ganhoFlutuante &&
-              (ganhoFlutuante.xp > 0 || ganhoFlutuante.moedas > 0) && (
-                <div className="mb-2 inline-flex items-center gap-2 bg-amber-400 text-amber-950 font-display font-bold text-sm px-3.5 py-1 rounded-full shadow-md animate-bounce">
-                  <Sparkles className="w-4 h-4" />
-                  {ganhoFlutuante.xp > 0 && (
-                    <span>+{ganhoFlutuante.xp} XP</span>
-                  )}
-                  {ganhoFlutuante.moedas > 0 && (
-                    <span>+{ganhoFlutuante.moedas} 🪙</span>
-                  )}
-                </div>
-              )}
-
-            <div className="bg-white/95 backdrop-blur-sm border-2 border-sky-200 rounded-2xl px-4 py-2.5 shadow-md text-center">
-              <p className="text-sm sm:text-base font-bold text-slate-700 leading-snug">
-                {reacao}
-              </p>
-            </div>
-          </div>
-
-          {/* Animated SVG Pet */}
-          <div className="relative z-10 mt-2">
-            <PetSvg
-              tipo={perfil.tipo_pet}
-              animacao={animacaoAtual}
-              acessoriosEquipados={acessoriosEquipados}
-              className="w-48 h-48 sm:w-56 sm:h-56"
-            />
-          </div>
-        </section>
-
-        {/* NAVIGATION TABS: Cuidar, Missões, Lojinha, Troféus */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <button
-            type="button"
-            onClick={() => setAbaAtiva("cuidar")}
-            className={`rounded-2xl py-2.5 px-3 font-display font-bold text-sm sm:text-base border-b-4 flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              abaAtiva === "cuidar"
-                ? "bg-sky-500 text-white border-sky-700 shadow-md"
-                : "bg-white/85 text-slate-600 border-slate-200 hover:bg-white"
-            }`}
-          >
-            <Heart className="w-4 h-4 sm:w-5 sm:h-5" />
-            <span>Cuidar</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAbaAtiva("missoes")}
-            className={`rounded-2xl py-2.5 px-3 font-display font-bold text-sm sm:text-base border-b-4 flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              abaAtiva === "missoes"
-                ? "bg-violet-500 text-white border-violet-700 shadow-md"
-                : "bg-white/85 text-slate-700 border-slate-200 hover:bg-white"
-            }`}
-          >
-            <Target className="w-4 h-4 sm:w-5 sm:h-5" />
-            <span>Missões</span>
-            <span
-              className={`text-[11px] font-extrabold px-1.5 py-0.5 rounded-full ${
-                abaAtiva === "missoes"
-                  ? "bg-white/25 text-white"
-                  : todasConcluidas
-                  ? "bg-emerald-100 text-emerald-700"
-                  : "bg-amber-100 text-amber-800"
-              }`}
-            >
-              {concluidasCount}/{missoesDaEstacao.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAbaAtiva("lojinha")}
-            className={`rounded-2xl py-2.5 px-3 font-display font-bold text-sm sm:text-base border-b-4 flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              abaAtiva === "lojinha"
-                ? "bg-amber-500 text-white border-amber-700 shadow-md"
-                : "bg-white/85 text-slate-700 border-slate-200 hover:bg-white"
-            }`}
-          >
-            <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5" />
-            <span>Lojinha</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAbaAtiva("trofeus")}
-            className={`rounded-2xl py-2.5 px-3 font-display font-bold text-sm sm:text-base border-b-4 flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              abaAtiva === "trofeus"
-                ? "bg-emerald-500 text-white border-emerald-700 shadow-md"
-                : "bg-white/85 text-slate-700 border-slate-200 hover:bg-white"
-            }`}
-          >
-            <Trophy className="w-4 h-4 sm:w-5 sm:h-5" />
-            <span>Troféus</span>
-          </button>
-        </div>
-
+      {/* SCROLLABLE MAIN APP CONTENT */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar relative z-10 w-full max-w-2xl mx-auto px-3 py-2 flex flex-col gap-2.5">
         {abaAtiva === "cuidar" ? (
           <>
-            {/* 4 COLORED STATUS BARS */}
-            <section className="bg-white/90 backdrop-blur-md rounded-3xl border-4 border-white shadow-[0_10px_28px_rgba(15,23,42,0.08)] p-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {/* CENTER STAGE: Dynamic Seasonal SVG Landscape + Animated Pet */}
+            <section
+              className={`relative overflow-hidden rounded-[1.75rem] border-4 border-white shadow-[0_12px_32px_rgba(15,23,42,0.1)] bg-gradient-to-b ${estacaoInfo.gradientePalco} px-3 pt-3 pb-3 flex-1 min-h-[210px] sm:min-h-[270px] flex flex-col items-center justify-between`}
+            >
+              <SeasonalStageBackdrop estacao={perfil.estacao_atual} />
+
+              {/* Speech Bubble & Reward Toast */}
+              <div className="relative z-10 max-w-md w-full flex flex-col items-center">
+                {ganhoFlutuante &&
+                  (ganhoFlutuante.xp > 0 || ganhoFlutuante.moedas > 0) && (
+                    <div className="mb-1.5 inline-flex items-center gap-2 bg-amber-400 text-amber-950 font-display font-bold text-xs sm:text-sm px-3 py-0.5 rounded-full shadow-md animate-bounce">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      {ganhoFlutuante.xp > 0 && (
+                        <span>+{ganhoFlutuante.xp} XP</span>
+                      )}
+                      {ganhoFlutuante.moedas > 0 && (
+                        <span>+{ganhoFlutuante.moedas} 🪙</span>
+                      )}
+                    </div>
+                  )}
+
+                <div className="bg-white/95 backdrop-blur-sm border-2 border-sky-200 rounded-2xl px-3.5 py-2 shadow-sm text-center">
+                  <p className="text-xs sm:text-sm font-bold text-slate-700 leading-snug">
+                    {reacao}
+                  </p>
+                </div>
+              </div>
+
+              {/* Animated SVG Pet */}
+              <div className="relative z-10 my-auto">
+                <PetSvg
+                  tipo={perfil.tipo_pet}
+                  animacao={animacaoAtual}
+                  acessoriosEquipados={acessoriosEquipados}
+                  className="w-36 h-36 sm:w-52 sm:h-52"
+                />
+              </div>
+            </section>
+
+            {/* 4 COLORED STATUS BARS (2x2 compact grid for mobile) */}
+            <section className="shrink-0 bg-white/90 backdrop-blur-md rounded-2xl border-2 border-white shadow-[0_6px_20px_rgba(15,23,42,0.06)] px-3 py-2.5">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2">
                 <StatusBar
                   titulo="Fome"
                   valor={status.fome}
                   corBarra="from-orange-400 to-amber-500"
                   corFundo="bg-orange-100"
                   corTexto="text-orange-700"
-                  icone={<Cookie className="w-4 h-4 text-orange-500" />}
+                  icone={<Cookie className="w-3.5 h-3.5 text-orange-500" />}
                 />
                 <StatusBar
                   titulo="Energia"
@@ -732,7 +684,9 @@ export function GameDashboard({
                   corBarra="from-yellow-400 to-amber-400"
                   corFundo="bg-yellow-100"
                   corTexto="text-amber-700"
-                  icone={<Zap className="w-4 h-4 text-amber-500 fill-amber-400" />}
+                  icone={
+                    <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+                  }
                 />
                 <StatusBar
                   titulo="Alegria"
@@ -740,7 +694,9 @@ export function GameDashboard({
                   corBarra="from-pink-400 to-rose-500"
                   corFundo="bg-pink-100"
                   corTexto="text-pink-700"
-                  icone={<Heart className="w-4 h-4 text-pink-500 fill-pink-400" />}
+                  icone={
+                    <Heart className="w-3.5 h-3.5 text-pink-500 fill-pink-400" />
+                  }
                 />
                 <StatusBar
                   titulo="Higiene"
@@ -748,42 +704,42 @@ export function GameDashboard({
                   corBarra="from-cyan-400 to-sky-500"
                   corFundo="bg-cyan-100"
                   corTexto="text-cyan-700"
-                  icone={<ShowerHead className="w-4 h-4 text-cyan-600" />}
+                  icone={<ShowerHead className="w-3.5 h-3.5 text-cyan-600" />}
                 />
               </div>
             </section>
 
             {/* 4 BIG ACTION BUTTONS */}
-            <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <section className="shrink-0 grid grid-cols-4 gap-2 sm:gap-3">
               <ActionButton
                 titulo="Alimentar"
-                subtitulo="+Fome • +15 XP"
+                subtitulo="+15 XP"
                 cor="bg-orange-400 hover:bg-orange-500 border-orange-600"
-                icone={<Utensils className="w-7 h-7 sm:w-8 sm:h-8" />}
+                icone={<Utensils className="w-6 h-6 sm:w-7 sm:h-7" />}
                 disabled={ocupado}
                 onClick={() => executarAcao("alimentar")}
               />
               <ActionButton
                 titulo="Brincar"
-                subtitulo="+Alegria • +25 XP"
+                subtitulo="+25 XP"
                 cor="bg-pink-500 hover:bg-pink-600 border-pink-700"
-                icone={<Gamepad2 className="w-7 h-7 sm:w-8 sm:h-8" />}
+                icone={<Gamepad2 className="w-6 h-6 sm:w-7 sm:h-7" />}
                 disabled={ocupado}
                 onClick={() => executarAcao("brincar")}
               />
               <ActionButton
                 titulo="Dormir"
-                subtitulo="+Energia • +12 XP"
+                subtitulo="+12 XP"
                 cor="bg-indigo-500 hover:bg-indigo-600 border-indigo-700"
-                icone={<Moon className="w-7 h-7 sm:w-8 sm:h-8" />}
+                icone={<Moon className="w-6 h-6 sm:w-7 sm:h-7" />}
                 disabled={ocupado}
                 onClick={() => executarAcao("dormir")}
               />
               <ActionButton
                 titulo="Banho"
-                subtitulo="+Higiene • +15 XP"
+                subtitulo="+15 XP"
                 cor="bg-cyan-500 hover:bg-cyan-600 border-cyan-700"
-                icone={<Droplets className="w-7 h-7 sm:w-8 sm:h-8" />}
+                icone={<Droplets className="w-6 h-6 sm:w-7 sm:h-7" />}
                 disabled={ocupado}
                 onClick={() => executarAcao("banho")}
               />
@@ -791,11 +747,11 @@ export function GameDashboard({
 
             {/* Quick Backpack Special Foods Strip */}
             {comidasDisponiveis.length > 0 && (
-              <section className="bg-white/90 backdrop-blur-md rounded-3xl border-4 border-white shadow-[0_8px_24px_rgba(15,23,42,0.06)] p-3.5">
+              <section className="shrink-0 bg-white/90 backdrop-blur-md rounded-2xl border-2 border-white shadow-[0_6px_18px_rgba(15,23,42,0.05)] p-3">
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <p className="font-display font-bold text-sm text-slate-700 flex items-center gap-1.5">
+                  <p className="font-display font-bold text-xs sm:text-sm text-slate-700 flex items-center gap-1.5">
                     <span>🎒</span>
-                    <span>Comidinhas Especiais na Mochila</span>
+                    <span>Comidinhas na Mochila</span>
                   </p>
                   <button
                     type="button"
@@ -812,7 +768,7 @@ export function GameDashboard({
                       type="button"
                       disabled={ocupado}
                       onClick={() => usarComidaEspecial(comida.codigo)}
-                      className="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 border-2 border-amber-200 rounded-2xl px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm active:scale-95 transition cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 border-2 border-amber-200 rounded-2xl px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm transition cursor-pointer disabled:opacity-60"
                     >
                       <span className="text-base">{comida.emoji}</span>
                       <span>{comida.nome}</span>
@@ -965,15 +921,24 @@ export function GameDashboard({
             </div>
           </section>
         ) : abaAtiva === "lojinha" ? (
-          <ShopPanel
-            moedas={perfil.moedas}
-            nomePet={perfil.nome_pet}
-            inventario={inventario}
-            ocupado={ocupado}
-            onComprar={comprarItemLoja}
-            onAlternarAcessorio={alternarAcessorio}
-            onUsarComida={usarComidaEspecial}
-          />
+          <div className="space-y-2.5">
+            {reacao && (
+              <div className="bg-white/95 border-2 border-amber-200 rounded-2xl px-3.5 py-2 shadow-sm text-center">
+                <p className="text-xs sm:text-sm font-bold text-slate-700">
+                  {reacao}
+                </p>
+              </div>
+            )}
+            <ShopPanel
+              moedas={perfil.moedas}
+              nomePet={perfil.nome_pet}
+              inventario={inventario}
+              ocupado={ocupado}
+              onComprar={comprarItemLoja}
+              onAlternarAcessorio={alternarAcessorio}
+              onUsarComida={usarComidaEspecial}
+            />
+          </div>
         ) : (
           <TrophyRoomPanel
             missoes={missoes}
@@ -989,55 +954,188 @@ export function GameDashboard({
         )}
       </div>
 
-      {/* Subtle Footer with Save Code & New Pet Option */}
-      <footer className="relative z-10 w-full max-w-2xl mt-5 flex flex-wrap items-center justify-between gap-2 px-2 text-xs text-slate-600">
-        <button
-          type="button"
-          onClick={copiarCodigo}
-          className="inline-flex items-center gap-1.5 bg-white/80 hover:bg-white px-3 py-1.5 rounded-full font-bold shadow-sm border border-white transition cursor-pointer"
-        >
-          {copiado ? (
-            <>
-              <Check className="w-3.5 h-3.5 text-emerald-600" />
-              <span className="text-emerald-700">Código copiado!</span>
-            </>
-          ) : (
-            <>
-              <Copy className="w-3.5 h-3.5 text-sky-600" />
-              <span>Copiar código do {perfil.nome_pet}</span>
-            </>
-          )}
-        </button>
-
-        {!confirmarNovo ? (
+      {/* FIXED BOTTOM NAVIGATION BAR (Native App Tab Bar) */}
+      <nav
+        aria-label="Navegação principal"
+        className="shrink-0 relative z-20 w-full bg-white/95 backdrop-blur-md border-t-2 border-white shadow-[0_-8px_24px_rgba(15,23,42,0.08)] pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] px-2"
+      >
+        <div className="max-w-2xl mx-auto grid grid-cols-4 gap-1.5">
           <button
             type="button"
-            onClick={() => setConfirmarNovo(true)}
-            className="inline-flex items-center gap-1.5 bg-white/80 hover:bg-white px-3 py-1.5 rounded-full font-bold shadow-sm border border-white transition cursor-pointer text-slate-500 hover:text-rose-600"
+            onClick={() => setAbaAtiva("cuidar")}
+            className={`min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[11px] sm:text-xs transition cursor-pointer ${
+              abaAtiva === "cuidar"
+                ? "bg-sky-500 text-white shadow-md"
+                : "text-slate-600 hover:bg-slate-100/80"
+            }`}
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Adotar outro bichinho</span>
+            <Heart
+              className={`w-6 h-6 ${abaAtiva === "cuidar" ? "fill-white" : ""}`}
+            />
+            <span>Meu Pet</span>
           </button>
-        ) : (
-          <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-full shadow-sm border border-rose-200">
-            <span className="font-bold text-rose-700">Tem certeza?</span>
-            <button
-              type="button"
-              onClick={onTrocarBichinho}
-              className="font-bold text-white bg-rose-500 hover:bg-rose-600 px-2.5 py-0.5 rounded-full cursor-pointer"
-            >
-              Sim
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmarNovo(false)}
-              className="font-bold text-slate-600 hover:text-slate-800 px-2 py-0.5 cursor-pointer"
-            >
-              Não
-            </button>
+
+          <button
+            type="button"
+            onClick={() => setAbaAtiva("missoes")}
+            className={`relative min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[11px] sm:text-xs transition cursor-pointer ${
+              abaAtiva === "missoes"
+                ? "bg-violet-500 text-white shadow-md"
+                : "text-slate-600 hover:bg-slate-100/80"
+            }`}
+          >
+            <div className="relative">
+              <Target className="w-6 h-6" />
+              <span
+                className={`absolute -top-1.5 -right-3 text-[9px] font-extrabold px-1.5 py-0.2 rounded-full border ${
+                  abaAtiva === "missoes"
+                    ? "bg-white text-violet-700 border-violet-300"
+                    : todasConcluidas
+                    ? "bg-emerald-500 text-white border-white"
+                    : "bg-amber-400 text-amber-950 border-white"
+                }`}
+              >
+                {concluidasCount}/{missoesDaEstacao.length}
+              </span>
+            </div>
+            <span>Missões</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAbaAtiva("lojinha")}
+            className={`min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[11px] sm:text-xs transition cursor-pointer ${
+              abaAtiva === "lojinha"
+                ? "bg-amber-500 text-white shadow-md"
+                : "text-slate-600 hover:bg-slate-100/80"
+            }`}
+          >
+            <ShoppingBag className="w-6 h-6" />
+            <span>Lojinha</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAbaAtiva("trofeus")}
+            className={`relative min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[11px] sm:text-xs transition cursor-pointer ${
+              abaAtiva === "trofeus"
+                ? "bg-emerald-500 text-white shadow-md"
+                : "text-slate-600 hover:bg-slate-100/80"
+            }`}
+          >
+            <div className="relative">
+              <Trophy className="w-6 h-6" />
+              {totalTrofeus > 0 && (
+                <span
+                  className={`absolute -top-1.5 -right-3 text-[9px] font-extrabold px-1.5 py-0.2 rounded-full border ${
+                    abaAtiva === "trofeus"
+                      ? "bg-white text-emerald-700 border-emerald-300"
+                      : "bg-amber-400 text-amber-950 border-white"
+                  }`}
+                >
+                  {totalTrofeus}
+                </span>
+              )}
+            </div>
+            <span>Troféus</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* Pet Options / Save Code Modal */}
+      {opcoesAbertas && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="titulo-opcoes-pet"
+          onClick={() => setOpcoesAbertas(false)}
+        >
+          <div
+            className="w-full max-w-sm bg-white rounded-[1.75rem] border-4 border-sky-100 shadow-2xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2
+                id="titulo-opcoes-pet"
+                className="font-display text-lg font-bold text-slate-800"
+              >
+                Opções do {perfil.nome_pet}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setOpcoesAbertas(false)}
+                aria-label="Fechar opções"
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-sky-50 border-2 border-sky-100 rounded-2xl p-3 space-y-2">
+              <p className="text-xs font-bold text-slate-600">
+                Guarde o código para abrir o {perfil.nome_pet} em outro celular ou
+                tablet:
+              </p>
+              <button
+                type="button"
+                onClick={copiarCodigo}
+                className="w-full inline-flex items-center justify-center gap-2 bg-sky-500 hover:bg-sky-600 text-white font-display font-bold text-sm px-4 py-2.5 rounded-xl border-b-4 border-sky-700 active:border-b-0 active:translate-y-0.5 transition cursor-pointer"
+              >
+                {copiado ? (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>Código copiado!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4" />
+                    <span>Copiar código do {perfil.nome_pet}</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="pt-2 border-t border-slate-100">
+              {!confirmarNovo ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmarNovo(true)}
+                  className="w-full inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 font-display font-bold text-sm px-4 py-2.5 rounded-xl transition cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Adotar outro bichinho</span>
+                </button>
+              ) : (
+                <div className="bg-rose-50 border-2 border-rose-200 rounded-2xl p-3 text-center space-y-2.5">
+                  <p className="text-xs font-bold text-rose-700">
+                    Quer mesmo trocar de bichinho neste aparelho?
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpcoesAbertas(false);
+                        onTrocarBichinho();
+                      }}
+                      className="flex-1 font-display font-bold text-sm text-white bg-rose-500 hover:bg-rose-600 py-2 rounded-xl border-b-4 border-rose-700 active:border-b-0 cursor-pointer"
+                    >
+                      Sim, trocar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmarNovo(false)}
+                      className="flex-1 font-display font-bold text-sm text-slate-600 bg-white hover:bg-slate-100 py-2 rounded-xl border border-slate-200 cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
-        )}
-      </footer>
+        </div>
+      )}
 
       {/* Interactive Mini-Challenge Modal */}
       {missaoAberta && (
@@ -1072,24 +1170,24 @@ function StatusBar({
   const baixo = valor < 30;
   return (
     <div>
-      <div className="flex items-center justify-between mb-1">
+      <div className="flex items-center justify-between mb-0.5">
         <span
-          className={`flex items-center gap-1.5 font-display font-bold text-sm ${corTexto}`}
+          className={`flex items-center gap-1 font-display font-bold text-xs ${corTexto}`}
         >
           {icone}
           {titulo}
           {baixo && (
-            <span className="text-[11px] bg-rose-100 text-rose-600 px-2 py-0.5 rounded-full font-sans font-extrabold animate-pulse">
-              Precisa!
+            <span className="text-[10px] bg-rose-100 text-rose-600 px-1.5 py-0.2 rounded-full font-sans font-extrabold animate-pulse">
+              !
             </span>
           )}
         </span>
-        <span className="font-display font-bold text-sm text-slate-700">
+        <span className="font-display font-bold text-xs text-slate-700">
           {valor}%
         </span>
       </div>
       <div
-        className={`w-full h-4 rounded-full ${corFundo} p-0.5 overflow-hidden border border-white shadow-inner`}
+        className={`w-full h-3 rounded-full ${corFundo} p-0.5 overflow-hidden border border-white shadow-inner`}
       >
         <div
           className={`h-full rounded-full bg-gradient-to-r ${corBarra} transition-all duration-500`}
@@ -1120,13 +1218,13 @@ function ActionButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`${cor} text-white rounded-3xl p-4 border-b-[6px] active:border-b-0 active:translate-y-1.5 shadow-lg transition-all duration-150 flex flex-col items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60`}
+      className={`${cor} text-white rounded-2xl sm:rounded-3xl py-2.5 px-1.5 sm:p-3.5 border-b-[5px] active:border-b-0 active:translate-y-1 shadow-md transition-all duration-150 flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-60`}
     >
-      <div className="bg-white/20 p-2.5 rounded-2xl">{icone}</div>
-      <span className="font-display text-lg sm:text-xl font-bold leading-tight">
+      <div className="bg-white/20 p-2 rounded-xl sm:rounded-2xl">{icone}</div>
+      <span className="font-display text-xs sm:text-base font-bold leading-tight">
         {titulo}
       </span>
-      <span className="text-[11px] font-extrabold text-white/90 tracking-wide">
+      <span className="text-[10px] sm:text-[11px] font-extrabold text-white/90 tracking-wide">
         {subtitulo}
       </span>
     </button>

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Sparkles, Heart, KeyRound } from "lucide-react";
+import { InstallAppButton } from "./PwaManager";
 import {
   ESTACOES_CONFIG,
   PET_CATALOG,
@@ -105,19 +106,24 @@ export function WelcomeScreen({
 
   return (
     <main
-      className={`min-h-screen w-full bg-gradient-to-br ${estacaoInfo.gradienteFundo} px-4 py-6 sm:py-10 flex items-center justify-center`}
+      className={`h-[100dvh] w-full overflow-y-auto overscroll-contain select-none bg-gradient-to-br ${estacaoInfo.gradienteFundo} px-3 sm:px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] flex items-start sm:items-center justify-center`}
     >
-      <div className="w-full max-w-3xl bg-white/90 backdrop-blur-md rounded-[2rem] border-4 border-white shadow-[0_20px_50px_rgba(14,116,144,0.15)] p-5 sm:p-8">
-        {/* Header */}
-        <div className="text-center mb-6">
-          <div className="inline-flex items-center gap-2 bg-amber-100 text-amber-800 border-2 border-amber-300 px-4 py-1.5 rounded-full text-sm font-bold mb-3 shadow-sm">
-            <Sparkles className="w-4 h-4 text-amber-500" />
-            <span>Bem-vindo ao Pet das Estações!</span>
+      <div className="w-full max-w-3xl bg-white/90 backdrop-blur-md rounded-[2rem] border-4 border-white shadow-[0_20px_50px_rgba(14,116,144,0.15)] p-4 sm:p-8 my-auto">
+        {/* Top Install Button Row */}
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="inline-flex items-center gap-1.5 bg-amber-100 text-amber-800 border-2 border-amber-300 px-3 py-1 rounded-full text-xs sm:text-sm font-bold shadow-sm">
+            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+            <span>Pet das Estações</span>
           </div>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold text-slate-800 tracking-tight">
+          <InstallAppButton />
+        </div>
+
+        {/* Header */}
+        <div className="text-center mb-5 sm:mb-6">
+          <h1 className="font-display text-2xl sm:text-4xl font-bold text-slate-800 tracking-tight">
             Olá, Lucas! Escolha seu Bichinho
           </h1>
-          <p className="text-slate-600 mt-1.5 text-base sm:text-lg font-medium">
+          <p className="text-slate-600 mt-1 text-sm sm:text-lg font-medium">
             Selecione um companheiro mágico e dê um nome para começar a aventura.
           </p>
         </div>
@@ -186,7 +192,7 @@ export function WelcomeScreen({
                 value={nomePet}
                 onChange={(e) => setNomePet(e.target.value)}
                 placeholder="Digite o nome do bichinho..."
-                className="w-full rounded-2xl border-3 border-sky-200 bg-sky-50/70 px-4 py-3 text-lg font-bold text-slate-800 focus:border-sky-400 focus:bg-white focus:outline-none transition"
+                className="select-text w-full rounded-2xl border-3 border-sky-200 bg-sky-50/70 px-4 py-3 text-lg font-bold text-slate-800 focus:border-sky-400 focus:bg-white focus:outline-none transition"
               />
               <div className="flex flex-wrap gap-2 mt-2.5">
                 <span className="text-xs font-bold text-slate-500 self-center">
@@ -223,7 +229,7 @@ export function WelcomeScreen({
                 value={nomeJogador}
                 onChange={(e) => setNomeJogador(e.target.value)}
                 placeholder="Lucas"
-                className="w-full rounded-2xl border-3 border-sky-200 bg-sky-50/70 px-4 py-3 text-lg font-bold text-slate-800 focus:border-sky-400 focus:bg-white focus:outline-none transition"
+                className="select-text w-full rounded-2xl border-3 border-sky-200 bg-sky-50/70 px-4 py-3 text-lg font-bold text-slate-800 focus:border-sky-400 focus:bg-white focus:outline-none transition"
               />
             </div>
           </div>
@@ -293,7 +299,7 @@ export function WelcomeScreen({
                 value={codigoExistente}
                 onChange={(e) => setCodigoExistente(e.target.value)}
                 placeholder="Cole o código do jogador..."
-                className="flex-1 rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-mono bg-white focus:border-sky-400 focus:outline-none"
+                className="select-text flex-1 rounded-xl border-2 border-slate-200 px-3 py-2 text-xs font-mono bg-white focus:border-sky-400 focus:outline-none"
               />
               <button
                 type="submit"

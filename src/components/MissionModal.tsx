@@ -38,12 +38,12 @@ export function MissionModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] select-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-missao-modal"
     >
-      <div className="w-full max-w-lg bg-white rounded-[2rem] border-4 border-white shadow-2xl overflow-hidden">
+      <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-white rounded-[2rem] border-4 border-white shadow-2xl">
         {/* Modal Header */}
         <div
           className={`bg-gradient-to-r ${estInfo.gradientePalco} px-5 py-4 flex items-center justify-between border-b-2 border-white`}

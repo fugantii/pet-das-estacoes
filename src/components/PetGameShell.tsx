@@ -60,7 +60,7 @@ export function PetGameShell() {
 
   if (carregando) {
     return (
-      <main className="min-h-screen w-full bg-gradient-to-br from-sky-100 via-emerald-50 to-pink-100 flex flex-col items-center justify-center p-6 text-center">
+      <main className="h-[100dvh] w-full overflow-hidden select-none bg-gradient-to-br from-sky-100 via-emerald-50 to-pink-100 flex flex-col items-center justify-center p-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center">
         <div className="bg-white/90 rounded-3xl px-8 py-7 shadow-xl border-4 border-white flex flex-col items-center gap-3">
           <div className="text-5xl animate-bounce">🐾</div>
           <h2 className="font-display text-2xl font-bold text-slate-800">
