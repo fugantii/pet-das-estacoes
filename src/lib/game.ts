@@ -2,6 +2,41 @@ export type TipoPet = "cachorrinho" | "gatinho" | "dragaozinho";
 export type Estacao = "primavera" | "verao" | "outono" | "inverno";
 export type AcaoPet = "alimentar" | "brincar" | "dormir" | "banho";
 
+export type CodigoMissao =
+  | "primavera_flores"
+  | "primavera_borboletas"
+  | "primavera_piquenique"
+  | "verao_picole"
+  | "verao_protetor"
+  | "verao_conchinhas"
+  | "outono_folhas"
+  | "outono_macas"
+  | "outono_sopa"
+  | "inverno_boneco"
+  | "inverno_chocolate"
+  | "inverno_cachecol";
+
+export interface MissaoDefinicao {
+  codigo: CodigoMissao;
+  estacao: Estacao;
+  titulo: string;
+  descricao: string;
+  emoji: string;
+  recompensaXp: number;
+  recompensaMoedas: number;
+  corBotao: string;
+}
+
+export interface ProgressoEstacao {
+  estacao: Estacao;
+  cicloAtual: number;
+  trofeusMestre: number;
+  concluidasNoCiclo: CodigoMissao[];
+  totalConcluidas: number;
+}
+
+export type ProgressoMissoesMapa = Record<Estacao, ProgressoEstacao>;
+
 export interface PerfilJogador {
   id: string;
   nome_jogador: string;
@@ -24,6 +59,7 @@ export interface StatusPet {
 export interface PetGameState {
   perfil: PerfilJogador;
   status: StatusPet;
+  missoes: ProgressoMissoesMapa;
 }
 
 export const PET_CATALOG: Record<
@@ -59,55 +95,248 @@ export const PET_CATALOG: Record<
   },
 };
 
+export const ESTACOES_LISTA: Estacao[] = [
+  "primavera",
+  "verao",
+  "outono",
+  "inverno",
+];
+
 export const ESTACOES_CONFIG: Record<
   Estacao,
   {
     nome: string;
     emoji: string;
+    tituloMestre: string;
     gradienteFundo: string;
     gradientePalco: string;
     corBadge: string;
     corChao: string;
+    corAtivo: string;
     frase: string;
   }
 > = {
   primavera: {
     nome: "Primavera",
     emoji: "🌸",
-    gradienteFundo: "from-sky-100 via-emerald-50 to-pink-100",
-    gradientePalco: "from-sky-200 via-teal-100 to-emerald-200",
+    tituloMestre: "Mestre da Primavera",
+    gradienteFundo: "from-sky-200 via-sky-50 to-emerald-100",
+    gradientePalco: "from-sky-300 via-sky-100 to-emerald-100",
     corBadge: "bg-pink-100 text-pink-700 border-pink-300",
     corChao: "from-emerald-400 to-green-500",
-    frase: "As flores estão desabrochando!",
+    corAtivo: "from-pink-400 to-rose-500 border-rose-600 text-white",
+    frase: "As flores estão desabrochando no jardim!",
   },
   verao: {
     nome: "Verão",
     emoji: "☀️",
-    gradienteFundo: "from-amber-100 via-sky-100 to-yellow-100",
-    gradientePalco: "from-cyan-200 via-sky-100 to-amber-100",
+    tituloMestre: "Mestre do Verão",
+    gradienteFundo: "from-cyan-300 via-sky-200 to-amber-200",
+    gradientePalco: "from-sky-400 via-cyan-200 to-amber-100",
     corBadge: "bg-amber-100 text-amber-800 border-amber-300",
-    corChao: "from-lime-400 to-emerald-500",
-    frase: "Dia perfeito de sol e alegria!",
+    corChao: "from-amber-300 to-yellow-400",
+    corAtivo: "from-amber-400 to-orange-500 border-orange-600 text-white",
+    frase: "Sol brilhante e clima de praia e piscina!",
   },
   outono: {
     nome: "Outono",
     emoji: "🍂",
-    gradienteFundo: "from-orange-100 via-amber-50 to-rose-100",
-    gradientePalco: "from-amber-200 via-orange-100 to-yellow-100",
+    tituloMestre: "Mestre do Outono",
+    gradienteFundo: "from-orange-200 via-amber-100 to-yellow-100",
+    gradientePalco: "from-amber-300 via-orange-200 to-yellow-100",
     corBadge: "bg-orange-100 text-orange-800 border-orange-300",
-    corChao: "from-amber-400 to-orange-500",
-    frase: "Folhinhas douradas caindo no vento!",
+    corChao: "from-amber-500 to-orange-600",
+    corAtivo: "from-orange-400 to-amber-600 border-amber-700 text-white",
+    frase: "Folhinhas douradas caindo devagar no vento!",
   },
   inverno: {
     nome: "Inverno",
     emoji: "❄️",
-    gradienteFundo: "from-indigo-100 via-sky-50 to-cyan-100",
-    gradientePalco: "from-indigo-200 via-sky-100 to-cyan-100",
+    tituloMestre: "Mestre do Inverno",
+    gradienteFundo: "from-blue-200 via-sky-100 to-indigo-200",
+    gradientePalco: "from-sky-300 via-blue-100 to-indigo-100",
     corBadge: "bg-sky-100 text-sky-800 border-sky-300",
-    corChao: "from-sky-200 to-cyan-300",
-    frase: "Flocos de neve mágicos no ar!",
+    corChao: "from-sky-100 to-blue-200",
+    corAtivo: "from-sky-400 to-indigo-500 border-indigo-600 text-white",
+    frase: "Montanhas nevadas e flocos de neve no ar!",
   },
 };
+
+export const MISSOES_CATALOG: MissaoDefinicao[] = [
+  // Primavera
+  {
+    codigo: "primavera_flores",
+    estacao: "primavera",
+    titulo: "Plantar e regar 5 flores mágicas",
+    descricao: "Plante as sementes no jardim e regue cada uma até florescer!",
+    emoji: "🌷",
+    recompensaXp: 35,
+    recompensaMoedas: 20,
+    corBotao: "from-emerald-400 to-green-500 border-green-600",
+  },
+  {
+    codigo: "primavera_borboletas",
+    estacao: "primavera",
+    titulo: "Capturar 5 borboletas coloridas",
+    descricao: "Toque rápido nas borboletas que voam pelo jardim!",
+    emoji: "🦋",
+    recompensaXp: 35,
+    recompensaMoedas: 20,
+    corBotao: "from-pink-400 to-fuchsia-500 border-fuchsia-600",
+  },
+  {
+    codigo: "primavera_piquenique",
+    estacao: "primavera",
+    titulo: "Preparar um piquenique no jardim",
+    descricao: "Escolha e arrume as comidinhas gostosas na toalha!",
+    emoji: "🧺",
+    recompensaXp: 40,
+    recompensaMoedas: 25,
+    corBotao: "from-sky-400 to-teal-500 border-teal-600",
+  },
+  // Verão
+  {
+    codigo: "verao_picole",
+    estacao: "verao",
+    titulo: "Preparar um picolé refrescante",
+    descricao: "Escolha seu sabor favorito e congele rapidinho!",
+    emoji: "🍧",
+    recompensaXp: 35,
+    recompensaMoedas: 20,
+    corBotao: "from-rose-400 to-pink-500 border-pink-600",
+  },
+  {
+    codigo: "verao_protetor",
+    estacao: "verao",
+    titulo: "Passar protetor solar no bichinho",
+    descricao: "Proteja o bichinho do sol passando creme nos pontinhos!",
+    emoji: "🧴",
+    recompensaXp: 35,
+    recompensaMoedas: 20,
+    corBotao: "from-amber-400 to-orange-500 border-orange-600",
+  },
+  {
+    codigo: "verao_conchinhas",
+    estacao: "verao",
+    titulo: "Mergulho para pegar conchinhas no mar",
+    descricao: "Mergulhe no fundo do mar e pegue 5 conchinhas brilhantes!",
+    emoji: "🐚",
+    recompensaXp: 40,
+    recompensaMoedas: 25,
+    corBotao: "from-cyan-400 to-blue-500 border-blue-600",
+  },
+  // Outono
+  {
+    codigo: "outono_folhas",
+    estacao: "outono",
+    titulo: "Juntar 6 folhas secas que caem",
+    descricao: "Clique nas folhas douradas antes que toquem o chão!",
+    emoji: "🍂",
+    recompensaXp: 35,
+    recompensaMoedas: 20,
+    corBotao: "from-orange-400 to-amber-500 border-amber-600",
+  },
+  {
+    codigo: "outono_macas",
+    estacao: "outono",
+    titulo: "Colher maçãs frescas no pomar",
+    descricao: "Encontre e colha 5 maçãs maduras da macieira!",
+    emoji: "🍎",
+    recompensaXp: 35,
+    recompensaMoedas: 20,
+    corBotao: "from-red-400 to-rose-500 border-rose-600",
+  },
+  {
+    codigo: "outono_sopa",
+    estacao: "outono",
+    titulo: "Preparar uma sopinha quentinha",
+    descricao: "Coloque os legumes na panela e mexa com carinho!",
+    emoji: "🍲",
+    recompensaXp: 40,
+    recompensaMoedas: 25,
+    corBotao: "from-amber-500 to-orange-600 border-orange-700",
+  },
+  // Inverno
+  {
+    codigo: "inverno_boneco",
+    estacao: "inverno",
+    titulo: "Montar um boneco de neve",
+    descricao: "Empilhe as bolas de neve e coloque o chapéu e a cenoura!",
+    emoji: "⛄",
+    recompensaXp: 35,
+    recompensaMoedas: 20,
+    corBotao: "from-sky-400 to-blue-500 border-blue-600",
+  },
+  {
+    codigo: "inverno_chocolate",
+    estacao: "inverno",
+    titulo: "Fazer chocolate quente com marshmallow",
+    descricao: "Misture o leite com cacau e jogue marshmallows fofinhos!",
+    emoji: "☕",
+    recompensaXp: 35,
+    recompensaMoedas: 20,
+    corBotao: "from-amber-600 to-orange-700 border-amber-800",
+  },
+  {
+    codigo: "inverno_cachecol",
+    estacao: "inverno",
+    titulo: "Enrolar um cachecol quentinho no bichinho",
+    descricao: "Escolha a cor do cachecol e enrole bem quentinho!",
+    emoji: "🧣",
+    recompensaXp: 40,
+    recompensaMoedas: 25,
+    corBotao: "from-indigo-400 to-violet-500 border-violet-600",
+  },
+];
+
+export const BONUS_MESTRE_ESTACAO = {
+  xp: 50,
+  moedas: 40,
+  bonusRenovacaoMoedas: 10,
+};
+
+export function getMissoesDaEstacao(estacao: Estacao): MissaoDefinicao[] {
+  return MISSOES_CATALOG.filter((m) => m.estacao === estacao);
+}
+
+export function getMissaoPorCodigo(
+  codigo: CodigoMissao
+): MissaoDefinicao | undefined {
+  return MISSOES_CATALOG.find((m) => m.codigo === codigo);
+}
+
+export function criarMapaMissoesVazio(): ProgressoMissoesMapa {
+  return {
+    primavera: {
+      estacao: "primavera",
+      cicloAtual: 1,
+      trofeusMestre: 0,
+      concluidasNoCiclo: [],
+      totalConcluidas: 0,
+    },
+    verao: {
+      estacao: "verao",
+      cicloAtual: 1,
+      trofeusMestre: 0,
+      concluidasNoCiclo: [],
+      totalConcluidas: 0,
+    },
+    outono: {
+      estacao: "outono",
+      cicloAtual: 1,
+      trofeusMestre: 0,
+      concluidasNoCiclo: [],
+      totalConcluidas: 0,
+    },
+    inverno: {
+      estacao: "inverno",
+      cicloAtual: 1,
+      trofeusMestre: 0,
+      concluidasNoCiclo: [],
+      totalConcluidas: 0,
+    },
+  };
+}
 
 export function xpParaProximoNivel(nivel: number): number {
   return nivel * 100;
@@ -244,6 +473,38 @@ export function aplicarAcaoNoEstado(
     }
   }
 
+  const recompensa = aplicarRecompensaNoPerfil(perfil, xpGanho, moedasGanhas);
+
+  if (recompensa.subiuNivel) {
+    reacao = `🎉 UAU! ${nome} subiu para o Nível ${recompensa.novoPerfil.nivel} e ganhou +${recompensa.bonusMoedasNivel} moedas bônus!`;
+  }
+
+  return {
+    novoPerfil: recompensa.novoPerfil,
+    novoStatus: {
+      fome,
+      energia,
+      alegria,
+      higiene,
+      ultima_atualizacao: new Date().toISOString(),
+    },
+    reacao,
+    xpGanho,
+    moedasGanhas: recompensa.totalMoedasGanhas,
+    subiuNivel: recompensa.subiuNivel,
+  };
+}
+
+export function aplicarRecompensaNoPerfil(
+  perfil: PerfilJogador,
+  xpGanho: number,
+  moedasGanhas: number
+): {
+  novoPerfil: PerfilJogador;
+  totalMoedasGanhas: number;
+  bonusMoedasNivel: number;
+  subiuNivel: boolean;
+} {
   let novoNivel = perfil.nivel;
   let novoXp = perfil.xp + xpGanho;
   let bonusMoedasNivel = 0;
@@ -258,10 +519,6 @@ export function aplicarAcaoNoEstado(
 
   const totalMoedasGanhas = moedasGanhas + bonusMoedasNivel;
 
-  if (subiuNivel) {
-    reacao = `🎉 UAU! ${nome} subiu para o Nível ${novoNivel} e ganhou +${bonusMoedasNivel} moedas bônus!`;
-  }
-
   return {
     novoPerfil: {
       ...perfil,
@@ -269,16 +526,8 @@ export function aplicarAcaoNoEstado(
       xp: novoXp,
       moedas: perfil.moedas + totalMoedasGanhas,
     },
-    novoStatus: {
-      fome,
-      energia,
-      alegria,
-      higiene,
-      ultima_atualizacao: new Date().toISOString(),
-    },
-    reacao,
-    xpGanho,
-    moedasGanhas: totalMoedasGanhas,
+    totalMoedasGanhas,
+    bonusMoedasNivel,
     subiuNivel,
   };
 }

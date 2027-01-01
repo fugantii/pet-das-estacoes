@@ -153,6 +153,107 @@
   }
 }
 
+@keyframes petal-float {
+  0% {
+    transform: translateY(-20px) translateX(-10px) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  50% {
+    transform: translateY(140px) translateX(28px) rotate(140deg);
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(310px) translateX(-12px) rotate(300deg);
+    opacity: 0;
+  }
+}
+
+@keyframes leaf-fall {
+  0% {
+    transform: translateY(-20px) translateX(0px) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.95;
+  }
+  35% {
+    transform: translateY(95px) translateX(-26px) rotate(-45deg);
+  }
+  70% {
+    transform: translateY(205px) translateX(24px) rotate(65deg);
+  }
+  90% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(315px) translateX(-10px) rotate(120deg);
+    opacity: 0;
+  }
+}
+
+@keyframes snow-fall {
+  0% {
+    transform: translateY(-16px) translateX(0px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.95;
+  }
+  50% {
+    transform: translateY(150px) translateX(14px);
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(320px) translateX(-10px);
+    opacity: 0;
+  }
+}
+
+@keyframes sun-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sun-sparkle {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.75);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes cloud-drift {
+  0%, 100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(18px);
+  }
+}
+
+@keyframes wave-slide {
+  0%, 100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(-16px);
+  }
+}
+
 .animate-pet-idle {
   animation: pet-idle 2.8s ease-in-out infinite;
 }
@@ -199,4 +300,34 @@
 
 .animate-season-float {
   animation: season-float 5.5s linear infinite;
+}
+
+.animate-petal-float {
+  animation: petal-float 7s ease-in-out infinite;
+}
+
+.animate-leaf-fall {
+  animation: leaf-fall 7.5s ease-in-out infinite;
+}
+
+.animate-snow-fall {
+  animation: snow-fall 6.5s linear infinite;
+}
+
+.animate-sun-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sun-spin 22s linear infinite;
+}
+
+.animate-sun-sparkle {
+  animation: sun-sparkle 2.4s ease-in-out infinite;
+}
+
+.animate-cloud-drift {
+  animation: cloud-drift 8s ease-in-out infinite;
+}
+
+.animate-wave-slide {
+  animation: wave-slide 4s ease-in-out infinite;
 }

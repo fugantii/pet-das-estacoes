@@ -45,6 +45,7 @@ export async function GET(request: NextRequest) {
       return Response.json({
         perfil: estado.perfil,
         status: decaimento.status,
+        missoes: estado.missoes,
       });
     }
 

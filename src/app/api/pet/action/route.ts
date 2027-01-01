@@ -65,6 +65,7 @@ export async function POST(request: NextRequest) {
           estacao_atual: novaEstacao,
         },
         status: estadoAtual.status,
+        missoes: estadoAtual.missoes,
         reacao: `${info.emoji} Agora é ${info.nome}! ${info.frase}`,
         xpGanho: 0,
         moedasGanhas: 0,
@@ -89,6 +90,7 @@ export async function POST(request: NextRequest) {
     return Response.json({
       perfil: resultado.novoPerfil,
       status: resultado.novoStatus,
+      missoes: estadoAtual.missoes,
       reacao: resultado.reacao,
       xpGanho: resultado.xpGanho,
       moedasGanhas: resultado.moedasGanhas,
