@@ -25,25 +25,45 @@ import {
   RefreshCw,
   CheckCircle2,
   Play,
+  ShoppingBag,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import {
   BONUS_MESTRE_ESTACAO,
+  COMIDAS_CATALOG,
   ESTACOES_CONFIG,
   ESTACOES_LISTA,
+  getAcessoriosEquipados,
   getMissoesDaEstacao,
   PET_CATALOG,
   xpParaProximoNivel,
   type AcaoPet,
+  type CodigoAcessorio,
+  type CodigoComida,
   type Estacao,
   type MissaoDefinicao,
   type PetGameState,
 } from "@/lib/game";
+import {
+  definirSomAtivo,
+  lerPreferenciaSom,
+  tocarSomAlimentar,
+  tocarSomBanho,
+  tocarSomBrincar,
+  tocarSomDormir,
+  tocarSomEquipar,
+  tocarSomMoeda,
+  tocarSomSubirNivel,
+} from "@/lib/sound";
 import { PetSvg, type PetAnimacao } from "./PetSvg";
 import {
   SeasonalAmbientOverlay,
   SeasonalStageBackdrop,
 } from "./SeasonalScene";
 import { MissionModal } from "./MissionModal";
+import { ShopPanel } from "./ShopPanel";
+import { TrophyRoomPanel } from "./TrophyRoomPanel";
 
 interface GameDashboardProps {
   estadoInicial: PetGameState;
@@ -62,7 +82,10 @@ export function GameDashboard({
   onTrocarBichinho,
 }: GameDashboardProps) {
   const [estado, setEstado] = useState<PetGameState>(estadoInicial);
-  const [abaAtiva, setAbaAtiva] = useState<"cuidar" | "missoes">("cuidar");
+  const [abaAtiva, setAbaAtiva] = useState<
+    "cuidar" | "missoes" | "lojinha" | "trofeus"
+  >("cuidar");
+  const [somAtivo, setSomAtivo] = useState<boolean>(true);
   const [missaoAberta, setMissaoAberta] = useState<MissaoDefinicao | null>(
     null
   );
@@ -82,12 +105,24 @@ export function GameDashboard({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    let ativo = true;
+    Promise.resolve().then(() => {
+      if (ativo) {
+        setSomAtivo(lerPreferenciaSom());
+      }
+    });
     return () => {
+      ativo = false;
       if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, []);
 
-  const { perfil, status, missoes } = estado;
+  const { perfil, status, missoes, inventario = [] } = estado;
+  const acessoriosEquipados = getAcessoriosEquipados(inventario);
+  const comidasDisponiveis = COMIDAS_CATALOG.map((c) => {
+    const item = inventario.find((i) => i.codigo_item === c.codigo);
+    return { comida: c, quantidade: item ? item.quantidade : 0 };
+  }).filter((entry) => entry.quantidade > 0);
   const estacaoInfo = ESTACOES_CONFIG[perfil.estacao_atual];
   const progressoAtual = missoes[perfil.estacao_atual];
   const missoesDaEstacao = getMissoesDaEstacao(perfil.estacao_atual);
@@ -120,6 +155,15 @@ export function GameDashboard({
     }, duracaoMs);
   }
 
+  function alternarSom() {
+    const proximo = !somAtivo;
+    setSomAtivo(proximo);
+    definirSomAtivo(proximo);
+    if (proximo) {
+      tocarSomEquipar();
+    }
+  }
+
   async function executarAcao(acao: AcaoPet) {
     if (ocupado) return;
     setOcupado(true);
@@ -131,6 +175,11 @@ export function GameDashboard({
       banho: "banho",
     };
     setAnimacao(mapaAnimacao[acao]);
+
+    if (acao === "alimentar") tocarSomAlimentar();
+    else if (acao === "banho") tocarSomBanho();
+    else if (acao === "brincar") tocarSomBrincar();
+    else if (acao === "dormir") tocarSomDormir();
 
     try {
       const resp = await fetch("/api/pet/action", {
@@ -145,6 +194,7 @@ export function GameDashboard({
           perfil: data.perfil,
           status: data.status,
           missoes: data.missoes ?? prev.missoes,
+          inventario: data.inventario ?? prev.inventario,
         }));
         setReacao(data.reacao);
         setGanhoFlutuante({
@@ -152,6 +202,9 @@ export function GameDashboard({
           moedas: data.moedasGanhas ?? 0,
           subiuNivel: Boolean(data.subiuNivel),
         });
+        if (data.subiuNivel) {
+          setTimeout(() => tocarSomSubirNivel(), 250);
+        }
         agendarRetornoIdle(acao === "dormir" ? 3600 : 3000);
       } else {
         setReacao(data.error || "Ops! Tente novamente.");
@@ -180,9 +233,11 @@ export function GameDashboard({
           perfil: data.perfil,
           status: data.status,
           missoes: data.missoes ?? prev.missoes,
+          inventario: data.inventario ?? prev.inventario,
         }));
         setReacao(data.reacao);
         setAnimacao("feliz");
+        tocarSomEquipar();
         agendarRetornoIdle(2200);
       }
     } finally {
@@ -204,11 +259,12 @@ export function GameDashboard({
       });
       const data = await resp.json();
       if (resp.ok && data.perfil && data.status && data.missoes) {
-        setEstado({
+        setEstado((prev) => ({
           perfil: data.perfil,
           status: data.status,
           missoes: data.missoes,
-        });
+          inventario: data.inventario ?? prev.inventario,
+        }));
         setReacao(data.reacao);
         setAnimacao("feliz");
         setGanhoFlutuante({
@@ -216,6 +272,10 @@ export function GameDashboard({
           moedas: data.moedasGanhas ?? missao.recompensaMoedas,
           subiuNivel: Boolean(data.subiuNivel || data.mestreDesbloqueado),
         });
+        tocarSomMoeda();
+        if (data.subiuNivel || data.mestreDesbloqueado) {
+          setTimeout(() => tocarSomSubirNivel(), 280);
+        }
         agendarRetornoIdle(3800);
       }
     } catch {
@@ -240,13 +300,15 @@ export function GameDashboard({
       });
       const data = await resp.json();
       if (resp.ok && data.perfil && data.missoes) {
-        setEstado({
+        setEstado((prev) => ({
           perfil: data.perfil,
           status: data.status,
           missoes: data.missoes,
-        });
+          inventario: data.inventario ?? prev.inventario,
+        }));
         setReacao(data.reacao);
         setAnimacao("feliz");
+        tocarSomMoeda();
         setGanhoFlutuante({
           xp: 0,
           moedas: data.moedasGanhas ?? BONUS_MESTRE_ESTACAO.bonusRenovacaoMoedas,
@@ -256,6 +318,124 @@ export function GameDashboard({
       } else if (data.error) {
         setReacao(data.error);
       }
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function comprarItemLoja(codigoItem: string) {
+    if (ocupado) return;
+    setOcupado(true);
+    try {
+      const resp = await fetch("/api/pet/shop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: perfil.id,
+          acao: "comprar",
+          codigo_item: codigoItem,
+        }),
+      });
+      const data = await resp.json();
+      if (resp.ok && data.perfil && data.inventario) {
+        setEstado((prev) => ({
+          perfil: data.perfil,
+          status: data.status ?? prev.status,
+          missoes: data.missoes ?? prev.missoes,
+          inventario: data.inventario,
+        }));
+        setReacao(data.reacao);
+        setAnimacao("feliz");
+        tocarSomMoeda();
+        agendarRetornoIdle(2600);
+      } else if (data.error) {
+        setReacao(data.error);
+      }
+    } catch {
+      setReacao("Ops! Não foi possível comprar agora.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function alternarAcessorio(
+    codigo: CodigoAcessorio,
+    equipar: boolean
+  ) {
+    if (ocupado) return;
+    setOcupado(true);
+    try {
+      const resp = await fetch("/api/pet/shop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: perfil.id,
+          acao: "equipar",
+          codigo_item: codigo,
+          equipado: equipar,
+        }),
+      });
+      const data = await resp.json();
+      if (resp.ok && data.inventario) {
+        setEstado((prev) => ({
+          perfil: data.perfil ?? prev.perfil,
+          status: data.status ?? prev.status,
+          missoes: data.missoes ?? prev.missoes,
+          inventario: data.inventario,
+        }));
+        setReacao(data.reacao);
+        setAnimacao(equipar ? "feliz" : "idle");
+        tocarSomEquipar();
+        if (equipar) agendarRetornoIdle(2200);
+      } else if (data.error) {
+        setReacao(data.error);
+      }
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function usarComidaEspecial(codigo: CodigoComida) {
+    if (ocupado) return;
+    setOcupado(true);
+    setAnimacao("comendo");
+    tocarSomAlimentar();
+
+    try {
+      const resp = await fetch("/api/pet/shop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: perfil.id,
+          acao: "usar_comida",
+          codigo_item: codigo,
+        }),
+      });
+      const data = await resp.json();
+      if (resp.ok && data.perfil && data.status && data.inventario) {
+        setEstado((prev) => ({
+          perfil: data.perfil,
+          status: data.status,
+          missoes: data.missoes ?? prev.missoes,
+          inventario: data.inventario,
+        }));
+        setReacao(data.reacao);
+        setGanhoFlutuante({
+          xp: data.xpGanho ?? 0,
+          moedas: data.moedasGanhas ?? 0,
+          subiuNivel: Boolean(data.subiuNivel),
+        });
+        if (data.subiuNivel) {
+          setTimeout(() => tocarSomSubirNivel(), 250);
+        }
+        agendarRetornoIdle(3000);
+      } else {
+        setReacao(data.error || "Não foi possível usar a comidinha.");
+        setAnimacao("idle");
+      }
+    } catch {
+      setReacao("Ops! Sem conexão agora, tente de novo.");
+      setAnimacao("idle");
     } finally {
       setOcupado(false);
     }
@@ -279,6 +459,39 @@ export function GameDashboard({
       <SeasonalAmbientOverlay estacao={perfil.estacao_atual} />
 
       <div className="relative z-10 w-full max-w-2xl space-y-4">
+        {/* TOP UTILITY ROW WITH SOUND TOGGLE */}
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="inline-flex items-center gap-2 bg-white/85 backdrop-blur-md px-3.5 py-1.5 rounded-full border-2 border-white shadow-sm">
+            <span className="text-base">🐾</span>
+            <span className="font-display font-bold text-sm text-slate-700">
+              Pet das Estações
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={alternarSom}
+            aria-pressed={somAtivo}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border-2 font-display font-bold text-xs sm:text-sm shadow-sm transition cursor-pointer ${
+              somAtivo
+                ? "bg-emerald-500 hover:bg-emerald-600 text-white border-white"
+                : "bg-white/90 hover:bg-white text-slate-600 border-slate-200"
+            }`}
+          >
+            {somAtivo ? (
+              <>
+                <Volume2 className="w-4 h-4" />
+                <span>Som Ligado</span>
+              </>
+            ) : (
+              <>
+                <VolumeX className="w-4 h-4 text-rose-500" />
+                <span>Som Desligado</span>
+              </>
+            )}
+          </button>
+        </div>
+
         {/* TOP SEASON SELECTOR BAR */}
         <nav
           aria-label="Seletor de Estações do Ano"
@@ -352,9 +565,9 @@ export function GameDashboard({
               {totalTrofeus > 0 && (
                 <button
                   type="button"
-                  onClick={() => setAbaAtiva("missoes")}
+                  onClick={() => setAbaAtiva("trofeus")}
                   className="flex items-center gap-1.5 bg-violet-100 border-2 border-violet-300 rounded-2xl px-3 py-2 shadow-sm cursor-pointer hover:bg-violet-200 transition"
-                  title="Ver troféus e missões"
+                  title="Abrir Sala de Troféus"
                 >
                   <Trophy className="w-4 h-4 text-violet-600" />
                   <span className="font-display text-base font-bold text-violet-900">
@@ -428,39 +641,40 @@ export function GameDashboard({
             <PetSvg
               tipo={perfil.tipo_pet}
               animacao={animacaoAtual}
+              acessoriosEquipados={acessoriosEquipados}
               className="w-48 h-48 sm:w-56 sm:h-56"
             />
           </div>
         </section>
 
-        {/* NAVIGATION TABS: Cuidar vs Missões da Estação */}
-        <div className="grid grid-cols-2 gap-3">
+        {/* NAVIGATION TABS: Cuidar, Missões, Lojinha, Troféus */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <button
             type="button"
             onClick={() => setAbaAtiva("cuidar")}
-            className={`rounded-2xl py-3 px-4 font-display font-bold text-base sm:text-lg border-b-4 flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            className={`rounded-2xl py-2.5 px-3 font-display font-bold text-sm sm:text-base border-b-4 flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               abaAtiva === "cuidar"
                 ? "bg-sky-500 text-white border-sky-700 shadow-md"
                 : "bg-white/85 text-slate-600 border-slate-200 hover:bg-white"
             }`}
           >
-            <Heart className="w-5 h-5" />
-            <span>Cuidar do Pet</span>
+            <Heart className="w-4 h-4 sm:w-5 sm:h-5" />
+            <span>Cuidar</span>
           </button>
 
           <button
             type="button"
             onClick={() => setAbaAtiva("missoes")}
-            className={`rounded-2xl py-3 px-4 font-display font-bold text-base sm:text-lg border-b-4 flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            className={`rounded-2xl py-2.5 px-3 font-display font-bold text-sm sm:text-base border-b-4 flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               abaAtiva === "missoes"
                 ? "bg-violet-500 text-white border-violet-700 shadow-md"
                 : "bg-white/85 text-slate-700 border-slate-200 hover:bg-white"
             }`}
           >
-            <Target className="w-5 h-5" />
+            <Target className="w-4 h-4 sm:w-5 sm:h-5" />
             <span>Missões</span>
             <span
-              className={`text-xs font-extrabold px-2 py-0.5 rounded-full ${
+              className={`text-[11px] font-extrabold px-1.5 py-0.5 rounded-full ${
                 abaAtiva === "missoes"
                   ? "bg-white/25 text-white"
                   : todasConcluidas
@@ -470,6 +684,32 @@ export function GameDashboard({
             >
               {concluidasCount}/{missoesDaEstacao.length}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAbaAtiva("lojinha")}
+            className={`rounded-2xl py-2.5 px-3 font-display font-bold text-sm sm:text-base border-b-4 flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              abaAtiva === "lojinha"
+                ? "bg-amber-500 text-white border-amber-700 shadow-md"
+                : "bg-white/85 text-slate-700 border-slate-200 hover:bg-white"
+            }`}
+          >
+            <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5" />
+            <span>Lojinha</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAbaAtiva("trofeus")}
+            className={`rounded-2xl py-2.5 px-3 font-display font-bold text-sm sm:text-base border-b-4 flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              abaAtiva === "trofeus"
+                ? "bg-emerald-500 text-white border-emerald-700 shadow-md"
+                : "bg-white/85 text-slate-700 border-slate-200 hover:bg-white"
+            }`}
+          >
+            <Trophy className="w-4 h-4 sm:w-5 sm:h-5" />
+            <span>Troféus</span>
           </button>
         </div>
 
@@ -548,8 +788,44 @@ export function GameDashboard({
                 onClick={() => executarAcao("banho")}
               />
             </section>
+
+            {/* Quick Backpack Special Foods Strip */}
+            {comidasDisponiveis.length > 0 && (
+              <section className="bg-white/90 backdrop-blur-md rounded-3xl border-4 border-white shadow-[0_8px_24px_rgba(15,23,42,0.06)] p-3.5">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <p className="font-display font-bold text-sm text-slate-700 flex items-center gap-1.5">
+                    <span>🎒</span>
+                    <span>Comidinhas Especiais na Mochila</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setAbaAtiva("lojinha")}
+                    className="text-xs font-extrabold text-amber-700 hover:text-amber-900 underline cursor-pointer"
+                  >
+                    Abrir Lojinha
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {comidasDisponiveis.map(({ comida, quantidade }) => (
+                    <button
+                      key={comida.codigo}
+                      type="button"
+                      disabled={ocupado}
+                      onClick={() => usarComidaEspecial(comida.codigo)}
+                      className="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 border-2 border-amber-200 rounded-2xl px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm active:scale-95 transition cursor-pointer disabled:opacity-60"
+                    >
+                      <span className="text-base">{comida.emoji}</span>
+                      <span>{comida.nome}</span>
+                      <span className="bg-amber-200 text-amber-900 px-1.5 py-0.2 rounded-full text-[11px] font-extrabold">
+                        x{quantidade}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
           </>
-        ) : (
+        ) : abaAtiva === "missoes" ? (
           /* SEASONAL MISSIONS PANEL */
           <section className="bg-white/95 backdrop-blur-md rounded-3xl border-4 border-white shadow-[0_12px_32px_rgba(15,23,42,0.1)] p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -688,6 +964,28 @@ export function GameDashboard({
               </div>
             </div>
           </section>
+        ) : abaAtiva === "lojinha" ? (
+          <ShopPanel
+            moedas={perfil.moedas}
+            nomePet={perfil.nome_pet}
+            inventario={inventario}
+            ocupado={ocupado}
+            onComprar={comprarItemLoja}
+            onAlternarAcessorio={alternarAcessorio}
+            onUsarComida={usarComidaEspecial}
+          />
+        ) : (
+          <TrophyRoomPanel
+            missoes={missoes}
+            inventario={inventario}
+            nomeJogador={perfil.nome_jogador}
+            nomePet={perfil.nome_pet}
+            estacaoAtual={perfil.estacao_atual}
+            onIrParaEstacao={(est) => {
+              void mudarEstacao(est);
+              setAbaAtiva("missoes");
+            }}
+          />
         )}
       </div>
 

@@ -56,6 +56,7 @@ export async function POST(request: NextRequest) {
         perfil: resultado.estado.perfil,
         status: resultado.estado.status,
         missoes: resultado.estado.missoes,
+        inventario: resultado.estado.inventario,
         jaConcluida: resultado.jaConcluida,
         xpGanho: resultado.xpGanho,
         moedasGanhas: resultado.moedasGanhas,
@@ -93,6 +94,7 @@ export async function POST(request: NextRequest) {
         perfil: resultado.estado.perfil,
         status: resultado.estado.status,
         missoes: resultado.estado.missoes,
+        inventario: resultado.estado.inventario,
         moedasGanhas: resultado.moedasGanhas,
         reacao: resultado.reacao,
       });

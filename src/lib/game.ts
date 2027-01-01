@@ -56,10 +56,63 @@ export interface StatusPet {
   ultima_atualizacao: string;
 }
 
+export interface ItemInventario {
+  codigo_item: string;
+  nome_item: string;
+  categoria: "comida" | "acessorio" | "trofeu";
+  quantidade: number;
+  equipado: boolean;
+}
+
+export type CodigoAcessorio =
+  | "oculos_sol"
+  | "chapeu_palha"
+  | "coroa_flores"
+  | "gorro_cachecol"
+  | "capa_explorador"
+  | "coroa_campeao";
+
+export type SlotAcessorio = "olhos" | "cabeca" | "corpo";
+
+export interface AcessorioDefinicao {
+  codigo: CodigoAcessorio;
+  nome: string;
+  descricao: string;
+  preco: number;
+  slot: SlotAcessorio;
+  estacaoTema: Estacao | "campeao";
+  etiqueta: string;
+}
+
+export type CodigoComida =
+  | "biscoito_magico"
+  | "cupcake_flores"
+  | "picole_arco_iris"
+  | "torta_maca"
+  | "chocolate_marshmallow"
+  | "fruta_dourada";
+
+export interface ComidaDefinicao {
+  codigo: CodigoComida;
+  nome: string;
+  descricao: string;
+  emoji: string;
+  preco: number;
+  estacaoTema: Estacao | "especial";
+  efeitos: {
+    fome: number;
+    energia: number;
+    alegria: number;
+    higiene?: number;
+    xp: number;
+  };
+}
+
 export interface PetGameState {
   perfil: PerfilJogador;
   status: StatusPet;
   missoes: ProgressoMissoesMapa;
+  inventario: ItemInventario[];
 }
 
 export const PET_CATALOG: Record<
@@ -294,6 +347,146 @@ export const BONUS_MESTRE_ESTACAO = {
   moedas: 40,
   bonusRenovacaoMoedas: 10,
 };
+
+export const ACESSORIOS_CATALOG: AcessorioDefinicao[] = [
+  {
+    codigo: "oculos_sol",
+    nome: "Óculos de Sol",
+    descricao: "Estilo puro para curtir os dias ensolarados sem piscar!",
+    preco: 30,
+    slot: "olhos",
+    estacaoTema: "verao",
+    etiqueta: "☀️ Verão",
+  },
+  {
+    codigo: "chapeu_palha",
+    nome: "Chapéu de Palha",
+    descricao: "Chapéu fresquinho de praia com fita azul super charmosa!",
+    preco: 40,
+    slot: "cabeca",
+    estacaoTema: "verao",
+    etiqueta: "☀️ Verão",
+  },
+  {
+    codigo: "coroa_flores",
+    nome: "Coroa de Flores",
+    descricao: "Guirlanda florida cheia de pétalas coloridas da primavera!",
+    preco: 45,
+    slot: "cabeca",
+    estacaoTema: "primavera",
+    etiqueta: "🌸 Primavera",
+  },
+  {
+    codigo: "gorro_cachecol",
+    nome: "Gorro e Cachecol de Lã",
+    descricao: "Conjunto quentinho com pompom e cachecol listrado de inverno!",
+    preco: 55,
+    slot: "cabeca",
+    estacaoTema: "inverno",
+    etiqueta: "❄️ Inverno",
+  },
+  {
+    codigo: "capa_explorador",
+    nome: "Capa de Explorador",
+    descricao: "Capa mágica de outono com broche dourado de aventureiro!",
+    preco: 65,
+    slot: "corpo",
+    estacaoTema: "outono",
+    etiqueta: "🍂 Outono",
+  },
+  {
+    codigo: "coroa_campeao",
+    nome: "Coroa Dourada de Campeão",
+    descricao: "Coroa real reluzente com joias brilhantes para verdadeiros campeões!",
+    preco: 100,
+    slot: "cabeca",
+    estacaoTema: "campeao",
+    etiqueta: "👑 Campeão",
+  },
+];
+
+export const COMIDAS_CATALOG: ComidaDefinicao[] = [
+  {
+    codigo: "biscoito_magico",
+    nome: "Biscoito Mágico",
+    descricao: "Crocante e brilhante! Deixa a barriguinha feliz num instante.",
+    emoji: "🍪",
+    preco: 15,
+    estacaoTema: "especial",
+    efeitos: { fome: 35, energia: 5, alegria: 12, xp: 20 },
+  },
+  {
+    codigo: "cupcake_flores",
+    nome: "Cupcake de Flores",
+    descricao: "Bolinho doce com cobertura florida de primavera!",
+    emoji: "🧁",
+    preco: 20,
+    estacaoTema: "primavera",
+    efeitos: { fome: 32, energia: 8, alegria: 22, xp: 25 },
+  },
+  {
+    codigo: "picole_arco_iris",
+    nome: "Picolé Arco-Íris",
+    descricao: "Geladinho e colorido! Refresca e traz muita alegria no verão.",
+    emoji: "🍧",
+    preco: 20,
+    estacaoTema: "verao",
+    efeitos: { fome: 24, energia: 10, alegria: 30, xp: 25 },
+  },
+  {
+    codigo: "torta_maca",
+    nome: "Torta de Maçã Quentinha",
+    descricao: "Assada na hora com maçãs do pomar de outono!",
+    emoji: "🥧",
+    preco: 25,
+    estacaoTema: "outono",
+    efeitos: { fome: 50, energia: 16, alegria: 15, xp: 30 },
+  },
+  {
+    codigo: "chocolate_marshmallow",
+    nome: "Chocolate com Marshmallow",
+    descricao: "Caneca bem quentinha para recarregar energia no inverno!",
+    emoji: "☕",
+    preco: 25,
+    estacaoTema: "inverno",
+    efeitos: { fome: 28, energia: 36, alegria: 18, xp: 30 },
+  },
+  {
+    codigo: "fruta_dourada",
+    nome: "Fruta Estelar Dourada",
+    descricao: "Super banquete mágico que restaura quase tudo de uma vez!",
+    emoji: "🌟",
+    preco: 40,
+    estacaoTema: "especial",
+    efeitos: { fome: 65, energia: 40, alegria: 40, higiene: 10, xp: 50 },
+  },
+];
+
+export function getAcessorioPorCodigo(
+  codigo: string
+): AcessorioDefinicao | undefined {
+  return ACESSORIOS_CATALOG.find((a) => a.codigo === codigo);
+}
+
+export function getComidaPorCodigo(
+  codigo: string
+): ComidaDefinicao | undefined {
+  return COMIDAS_CATALOG.find((c) => c.codigo === codigo);
+}
+
+export function getAcessoriosEquipados(
+  inventario: ItemInventario[]
+): CodigoAcessorio[] {
+  return inventario
+    .filter(
+      (item) =>
+        item.categoria === "acessorio" &&
+        item.quantidade > 0 &&
+        item.equipado &&
+        ACESSORIOS_CATALOG.some((a) => a.codigo === item.codigo_item)
+    )
+    .map((item) => item.codigo_item as CodigoAcessorio);
+}
 
 export function getMissoesDaEstacao(estacao: Estacao): MissaoDefinicao[] {
   return MISSOES_CATALOG.filter((m) => m.estacao === estacao);

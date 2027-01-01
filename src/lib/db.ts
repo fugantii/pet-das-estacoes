@@ -1,15 +1,22 @@
 import { neon } from "@neondatabase/serverless";
 import {
+  ACESSORIOS_CATALOG,
   aplicarRecompensaNoPerfil,
   BONUS_MESTRE_ESTACAO,
+  calcularDecaimento,
   clampStatus,
   criarMapaMissoesVazio,
   ESTACOES_CONFIG,
   ESTACOES_LISTA,
+  getAcessorioPorCodigo,
+  getComidaPorCodigo,
   getMissaoPorCodigo,
   getMissoesDaEstacao,
+  type CodigoAcessorio,
+  type CodigoComida,
   type CodigoMissao,
   type Estacao,
+  type ItemInventario,
   type PerfilJogador,
   type PetGameState,
   type ProgressoMissoesMapa,
@@ -45,7 +52,8 @@ interface JoinedPetRow {
 
 function mapRowToState(
   row: JoinedPetRow,
-  missoes: ProgressoMissoesMapa
+  missoes: ProgressoMissoesMapa,
+  inventario: ItemInventario[]
 ): PetGameState {
   return {
     perfil: {
@@ -69,6 +77,7 @@ function mapRowToState(
           : String(row.ultima_atualizacao),
     },
     missoes,
+    inventario,
   };
 }
 
@@ -125,11 +134,39 @@ export async function buscarProgressoMissoes(
   return mapa;
 }
 
+interface InventarioRow {
+  codigo_item: string;
+  nome_item: string;
+  categoria: "comida" | "acessorio" | "trofeu";
+  quantidade: number;
+  equipado: boolean;
+}
+
+export async function buscarInventario(
+  jogadorId: string
+): Promise<ItemInventario[]> {
+  const sql = getSql();
+  const rows = (await sql`
+    SELECT codigo_item, nome_item, categoria, quantidade, equipado
+    FROM inventario_itens
+    WHERE jogador_id = ${jogadorId}
+    ORDER BY adquirido_em ASC
+  `) as InventarioRow[];
+
+  return rows.map((row) => ({
+    codigo_item: row.codigo_item,
+    nome_item: row.nome_item,
+    categoria: row.categoria,
+    quantidade: Number(row.quantidade),
+    equipado: Boolean(row.equipado),
+  }));
+}
+
 export async function buscarPetPorJogadorId(
   jogadorId: string
 ): Promise<PetGameState | null> {
   const sql = getSql();
-  const [rawRows, missoes] = await Promise.all([
+  const [rawRows, missoes, inventario] = await Promise.all([
     sql`
       SELECT
         p.id,
@@ -151,6 +188,7 @@ export async function buscarPetPorJogadorId(
       LIMIT 1
     `,
     buscarProgressoMissoes(jogadorId),
+    buscarInventario(jogadorId),
   ]);
 
   const rows = rawRows as JoinedPetRow[];
@@ -159,7 +197,7 @@ export async function buscarPetPorJogadorId(
     return null;
   }
 
-  return mapRowToState(rows[0], missoes);
+  return mapRowToState(rows[0], missoes, inventario);
 }
 
 export async function criarNovoPet(params: {
@@ -266,6 +304,15 @@ export async function criarNovoPet(params: {
           : String(status.ultima_atualizacao),
     },
     missoes: criarMapaMissoesVazio(),
+    inventario: [
+      {
+        codigo_item: "biscoito_magico",
+        nome_item: "Biscoito Mágico de Boas-Vindas",
+        categoria: "comida",
+        quantidade: 3,
+        equipado: false,
+      },
+    ],
   };
 }
 
@@ -432,7 +479,10 @@ export async function concluirMissaoNoBanco(
   };
 
   await salvarEstadoPet(recompensa.novoPerfil, novoStatus);
-  const missoesAtualizadas = await buscarProgressoMissoes(jogadorId);
+  const [missoesAtualizadas, inventarioAtualizado] = await Promise.all([
+    buscarProgressoMissoes(jogadorId),
+    buscarInventario(jogadorId),
+  ]);
 
   const estInfo = ESTACOES_CONFIG[missao.estacao];
   let reacao = `${missao.emoji} Obaaa! Missão "${missao.titulo}" concluída! +${xpGanho} XP e +${recompensa.totalMoedasGanhas} moedas!`;
@@ -447,6 +497,7 @@ export async function concluirMissaoNoBanco(
       perfil: recompensa.novoPerfil,
       status: novoStatus,
       missoes: missoesAtualizadas,
+      inventario: inventarioAtualizado,
     },
     jaConcluida: false,
     xpGanho,
@@ -503,9 +554,311 @@ export async function renovarMissoesNoBanco(
       perfil: novoPerfil,
       status: estadoAtual.status,
       missoes: missoesAtualizadas,
+      inventario: estadoAtual.inventario,
     },
     renovado: true,
     moedasGanhas,
     reacao: `🔄 Missões de ${info.nome} renovadas! Nova rodada liberada (+${moedasGanhas} moedas de incentivo)!`,
+  };
+}
+
+export async function comprarItemNoBanco(
+  jogadorId: string,
+  codigoItem: string
+): Promise<
+  | {
+      ok: true;
+      estado: PetGameState;
+      categoria: "acessorio" | "comida";
+      reacao: string;
+    }
+  | { ok: false; error: string; status: number }
+> {
+  const acessorio = getAcessorioPorCodigo(codigoItem);
+  const comida = getComidaPorCodigo(codigoItem);
+
+  if (!acessorio && !comida) {
+    return { ok: false, error: "Item não encontrado na lojinha.", status: 400 };
+  }
+
+  const estadoAtual = await buscarPetPorJogadorId(jogadorId);
+  if (!estadoAtual) {
+    return { ok: false, error: "Bichinho não encontrado.", status: 404 };
+  }
+
+  const sql = getSql();
+
+  if (acessorio) {
+    const jaTem = estadoAtual.inventario.some(
+      (i) => i.codigo_item === acessorio.codigo && i.quantidade > 0
+    );
+    if (jaTem) {
+      return {
+        ok: false,
+        error: "Você já comprou esse acessório! É só equipar.",
+        status: 400,
+      };
+    }
+
+    const cobrou = (await sql`
+      UPDATE perfil_jogador
+      SET moedas = moedas - ${acessorio.preco}, atualizado_em = NOW()
+      WHERE id = ${jogadorId} AND moedas >= ${acessorio.preco}
+      RETURNING moedas
+    `) as { moedas: number }[];
+
+    if (cobrou.length === 0) {
+      return {
+        ok: false,
+        error: `Faltam moedinhas! Você precisa de ${acessorio.preco} moedas.`,
+        status: 400,
+      };
+    }
+
+    // Unequip any other accessory sharing the same slot before auto-equipping
+    const mesmoSlot = ACESSORIOS_CATALOG.filter(
+      (a) => a.slot === acessorio.slot
+    ).map((a) => a.codigo);
+    for (const outroCodigo of mesmoSlot) {
+      await sql`
+        UPDATE inventario_itens
+        SET equipado = false
+        WHERE jogador_id = ${jogadorId} AND codigo_item = ${outroCodigo}
+      `;
+    }
+
+    await sql`
+      INSERT INTO inventario_itens (
+        jogador_id,
+        codigo_item,
+        nome_item,
+        categoria,
+        quantidade,
+        equipado
+      )
+      VALUES (
+        ${jogadorId},
+        ${acessorio.codigo},
+        ${acessorio.nome},
+        'acessorio',
+        1,
+        true
+      )
+      ON CONFLICT (jogador_id, codigo_item)
+      DO UPDATE SET quantidade = 1, equipado = true
+    `;
+
+    const atualizado = await buscarPetPorJogadorId(jogadorId);
+    if (!atualizado) {
+      return { ok: false, error: "Bichinho não encontrado.", status: 404 };
+    }
+
+    return {
+      ok: true,
+      estado: atualizado,
+      categoria: "acessorio",
+      reacao: `🛍️ Obaaa! ${estadoAtual.perfil.nome_pet} ganhou e vestiu "${acessorio.nome}"! Ficou lindão!`,
+    };
+  }
+
+  // Special food purchase
+  const itemComida = comida!;
+  const cobrou = (await sql`
+    UPDATE perfil_jogador
+    SET moedas = moedas - ${itemComida.preco}, atualizado_em = NOW()
+    WHERE id = ${jogadorId} AND moedas >= ${itemComida.preco}
+    RETURNING moedas
+  `) as { moedas: number }[];
+
+  if (cobrou.length === 0) {
+    return {
+      ok: false,
+      error: `Faltam moedinhas! Você precisa de ${itemComida.preco} moedas.`,
+      status: 400,
+    };
+  }
+
+  await sql`
+    INSERT INTO inventario_itens (
+      jogador_id,
+      codigo_item,
+      nome_item,
+      categoria,
+      quantidade,
+      equipado
+    )
+    VALUES (
+      ${jogadorId},
+      ${itemComida.codigo},
+      ${itemComida.nome},
+      'comida',
+      1,
+      false
+    )
+    ON CONFLICT (jogador_id, codigo_item)
+    DO UPDATE SET quantidade = inventario_itens.quantidade + 1
+  `;
+
+  const atualizado = await buscarPetPorJogadorId(jogadorId);
+  if (!atualizado) {
+    return { ok: false, error: "Bichinho não encontrado.", status: 404 };
+  }
+
+  return {
+    ok: true,
+    estado: atualizado,
+    categoria: "comida",
+    reacao: `${itemComida.emoji} Você comprou "${itemComida.nome}" para a mochila do ${estadoAtual.perfil.nome_pet}!`,
+  };
+}
+
+export async function alternarAcessorioNoBanco(
+  jogadorId: string,
+  codigoAcessorio: CodigoAcessorio,
+  equipar: boolean
+): Promise<
+  | { ok: true; estado: PetGameState; reacao: string }
+  | { ok: false; error: string; status: number }
+> {
+  const acessorio = getAcessorioPorCodigo(codigoAcessorio);
+  if (!acessorio) {
+    return { ok: false, error: "Acessório inválido.", status: 400 };
+  }
+
+  const estadoAtual = await buscarPetPorJogadorId(jogadorId);
+  if (!estadoAtual) {
+    return { ok: false, error: "Bichinho não encontrado.", status: 404 };
+  }
+
+  const possui = estadoAtual.inventario.some(
+    (i) =>
+      i.codigo_item === codigoAcessorio &&
+      i.categoria === "acessorio" &&
+      i.quantidade > 0
+  );
+
+  if (!possui) {
+    return {
+      ok: false,
+      error: "Você ainda não comprou esse acessório na Lojinha!",
+      status: 400,
+    };
+  }
+
+  const sql = getSql();
+
+  if (equipar) {
+    const mesmoSlot = ACESSORIOS_CATALOG.filter(
+      (a) => a.slot === acessorio.slot
+    ).map((a) => a.codigo);
+    for (const outroCodigo of mesmoSlot) {
+      await sql`
+        UPDATE inventario_itens
+        SET equipado = false
+        WHERE jogador_id = ${jogadorId} AND codigo_item = ${outroCodigo}
+      `;
+    }
+  }
+
+  await sql`
+    UPDATE inventario_itens
+    SET equipado = ${equipar}
+    WHERE jogador_id = ${jogadorId} AND codigo_item = ${codigoAcessorio}
+  `;
+
+  const atualizado = await buscarPetPorJogadorId(jogadorId);
+  if (!atualizado) {
+    return { ok: false, error: "Bichinho não encontrado.", status: 404 };
+  }
+
+  return {
+    ok: true,
+    estado: atualizado,
+    reacao: equipar
+      ? `✨ ${estadoAtual.perfil.nome_pet} colocou "${acessorio.nome}"! Que estilo!`
+      : `👕 ${estadoAtual.perfil.nome_pet} guardou "${acessorio.nome}" no armário.`,
+  };
+}
+
+export async function usarComidaEspecialNoBanco(
+  jogadorId: string,
+  codigoComida: CodigoComida
+): Promise<
+  | {
+      ok: true;
+      estado: PetGameState;
+      xpGanho: number;
+      moedasGanhas: number;
+      subiuNivel: boolean;
+      reacao: string;
+    }
+  | { ok: false; error: string; status: number }
+> {
+  const comida = getComidaPorCodigo(codigoComida);
+  if (!comida) {
+    return { ok: false, error: "Comidinha inválida.", status: 400 };
+  }
+
+  const estadoAtual = await buscarPetPorJogadorId(jogadorId);
+  if (!estadoAtual) {
+    return { ok: false, error: "Bichinho não encontrado.", status: 404 };
+  }
+
+  const sql = getSql();
+  const consumiu = (await sql`
+    UPDATE inventario_itens
+    SET quantidade = quantidade - 1
+    WHERE jogador_id = ${jogadorId}
+      AND codigo_item = ${codigoComida}
+      AND categoria = 'comida'
+      AND quantidade > 0
+    RETURNING quantidade
+  `) as { quantidade: number }[];
+
+  if (consumiu.length === 0) {
+    return {
+      ok: false,
+      error: "Acabou essa comidinha! Compre mais na Lojinha.",
+      status: 400,
+    };
+  }
+
+  const decaimento = calcularDecaimento(estadoAtual.status);
+  const statusBase = decaimento.mudou ? decaimento.status : estadoAtual.status;
+
+  const novoStatus: StatusPet = {
+    fome: clampStatus(statusBase.fome + comida.efeitos.fome),
+    energia: clampStatus(statusBase.energia + comida.efeitos.energia),
+    alegria: clampStatus(statusBase.alegria + comida.efeitos.alegria),
+    higiene: clampStatus(statusBase.higiene + (comida.efeitos.higiene ?? 0)),
+    ultima_atualizacao: new Date().toISOString(),
+  };
+
+  const recompensa = aplicarRecompensaNoPerfil(
+    estadoAtual.perfil,
+    comida.efeitos.xp,
+    0
+  );
+
+  await salvarEstadoPet(recompensa.novoPerfil, novoStatus);
+  const inventarioAtualizado = await buscarInventario(jogadorId);
+
+  let reacao = `${comida.emoji} Nham nham! ${estadoAtual.perfil.nome_pet} adorou "${comida.nome}" (+${comida.efeitos.xp} XP)!`;
+  if (recompensa.subiuNivel) {
+    reacao = `🎉 UAU! Com "${comida.nome}", ${estadoAtual.perfil.nome_pet} subiu para o Nível ${recompensa.novoPerfil.nivel} (+${recompensa.bonusMoedasNivel} moedas)!`;
+  }
+
+  return {
+    ok: true,
+    estado: {
+      perfil: recompensa.novoPerfil,
+      status: novoStatus,
+      missoes: estadoAtual.missoes,
+      inventario: inventarioAtualizado,
+    },
+    xpGanho: comida.efeitos.xp,
+    moedasGanhas: recompensa.totalMoedasGanhas,
+    subiuNivel: recompensa.subiuNivel,
+    reacao,
   };
 }

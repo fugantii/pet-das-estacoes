@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import type { TipoPet } from "@/lib/game";
+import type { CodigoAcessorio, TipoPet } from "@/lib/game";
 
 export type PetAnimacao =
   | "idle"
@@ -14,12 +14,14 @@ export type PetAnimacao =
 interface PetSvgProps {
   tipo: TipoPet;
   animacao?: PetAnimacao;
+  acessoriosEquipados?: CodigoAcessorio[];
   className?: string;
 }
 
 export function PetSvg({
   tipo,
   animacao = "idle",
+  acessoriosEquipados = [],
   className = "w-56 h-56",
 }: PetSvgProps) {
   const animClass =
@@ -38,6 +40,9 @@ export function PetSvg({
   const isBanho = animacao === "banho";
   const isFeliz = animacao === "feliz";
   const isPrecisando = animacao === "precisando";
+  const temAcessorio = (codigo: CodigoAcessorio) =>
+    acessoriosEquipados.includes(codigo);
+  const eyeY = tipo === "dragaozinho" ? 93 : tipo === "gatinho" ? 97 : 95;
 
   return (
     <div className={`relative select-none flex items-center justify-center ${className}`}>
@@ -144,6 +149,9 @@ export function PetSvg({
         {/* Ground shadow */}
         <ellipse cx="110" cy="198" rx="56" ry="11" fill="rgba(15,23,42,0.12)" />
 
+        {/* Back layer of Explorer Cape so it flows behind the pet */}
+        {temAcessorio("capa_explorador") && <ExplorerCapeBackSvg />}
+
         {tipo === "cachorrinho" && (
           <PuppyDrawing
             isDormindo={isDormindo}
@@ -173,6 +181,24 @@ export function PetSvg({
             isPrecisando={isPrecisando}
           />
         )}
+
+        {/* Front Collar/Clasp of Explorer Cape */}
+        {temAcessorio("capa_explorador") && <ExplorerCapeFrontSvg />}
+
+        {/* Winter Knit Beanie & Scarf */}
+        {temAcessorio("gorro_cachecol") && <GorroCachecolSvg />}
+
+        {/* Sunglasses over the eyes */}
+        {temAcessorio("oculos_sol") && <OculosSolSvg eyeY={eyeY} />}
+
+        {/* Spring Flower Crown */}
+        {temAcessorio("coroa_flores") && <CoroaFloresSvg />}
+
+        {/* Summer Straw Hat */}
+        {temAcessorio("chapeu_palha") && <ChapeuPalhaSvg />}
+
+        {/* Golden Champion Crown */}
+        {temAcessorio("coroa_campeao") && <CoroaCampeaoSvg />}
 
         {/* Cute foam bubbles on head during bath */}
         {isBanho && (
@@ -537,5 +563,402 @@ function DragonDrawing(props: ExpressionProps) {
         </g>
       )}
     </g>
+  );
+}
+
+function OculosSolSvg({ eyeY = 95 }: { eyeY?: number }) {
+  return (
+    <g>
+      {/* Temple arms */}
+      <line
+        x1="57"
+        y1={eyeY - 4}
+        x2="68"
+        y2={eyeY - 2}
+        stroke="#0F172A"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+      />
+      <line
+        x1="163"
+        y1={eyeY - 4}
+        x2="152"
+        y2={eyeY - 2}
+        stroke="#0F172A"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+      />
+      {/* Bridge */}
+      <path
+        d={`M 102 ${eyeY - 3} Q 110 ${eyeY - 8} 118 ${eyeY - 3}`}
+        fill="none"
+        stroke="#0EA5E9"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      {/* Left lens */}
+      <rect
+        x="67"
+        y={eyeY - 12}
+        width="37"
+        height="24"
+        rx="10"
+        fill="#0F172A"
+        fillOpacity="0.88"
+        stroke="#38BDF8"
+        strokeWidth="3.5"
+      />
+      {/* Right lens */}
+      <rect
+        x="116"
+        y={eyeY - 12}
+        width="37"
+        height="24"
+        rx="10"
+        fill="#0F172A"
+        fillOpacity="0.88"
+        stroke="#38BDF8"
+        strokeWidth="3.5"
+      />
+      {/* Glossy reflections */}
+      <line
+        x1="74"
+        y1={eyeY - 7}
+        x2="83"
+        y2={eyeY + 5}
+        stroke="#FFFFFF"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        opacity="0.7"
+      />
+      <line
+        x1="82"
+        y1={eyeY - 7}
+        x2="87"
+        y2={eyeY - 1}
+        stroke="#FFFFFF"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        opacity="0.5"
+      />
+      <line
+        x1="123"
+        y1={eyeY - 7}
+        x2="132"
+        y2={eyeY + 5}
+        stroke="#FFFFFF"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        opacity="0.7"
+      />
+      <line
+        x1="131"
+        y1={eyeY - 7}
+        x2="136"
+        y2={eyeY - 1}
+        stroke="#FFFFFF"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        opacity="0.5"
+      />
+    </g>
+  );
+}
+
+function ChapeuPalhaSvg() {
+  return (
+    <g>
+      {/* Back brim shadow */}
+      <ellipse cx="110" cy="59" rx="60" ry="13" fill="#D97706" />
+      {/* Wide straw brim */}
+      <ellipse
+        cx="110"
+        cy="56"
+        rx="59"
+        ry="12"
+        fill="#FDE68A"
+        stroke="#D97706"
+        strokeWidth="2.5"
+      />
+      {/* Crown dome */}
+      <path
+        d="M 75 54 Q 77 25 110 25 Q 143 25 145 54 Z"
+        fill="#FCD34D"
+        stroke="#D97706"
+        strokeWidth="2.5"
+      />
+      {/* Straw weave texture */}
+      <path
+        d="M 83 36 Q 110 32 137 36"
+        fill="none"
+        stroke="#F59E0B"
+        strokeWidth="2"
+        strokeDasharray="4 4"
+      />
+      <path
+        d="M 79 44 Q 110 40 141 44"
+        fill="none"
+        stroke="#F59E0B"
+        strokeWidth="2"
+        strokeDasharray="4 4"
+      />
+      {/* Sky-blue summer ribbon */}
+      <path
+        d="M 75 51 Q 110 56 145 51 L 145 56 Q 110 61 75 56 Z"
+        fill="#0EA5E9"
+      />
+      {/* Little ribbon bow side */}
+      <circle cx="142" cy="53" r="4" fill="#38BDF8" />
+    </g>
+  );
+}
+
+function CoroaFloresSvg() {
+  const flores = [
+    { x: 74, y: 61, c: "#FB7185", centro: "#FEF08A" },
+    { x: 91, y: 53, c: "#FACC15", centro: "#F97316" },
+    { x: 110, y: 50, c: "#EC4899", centro: "#FEF9C3" },
+    { x: 129, y: 53, c: "#A855F7", centro: "#FEF08A" },
+    { x: 146, y: 61, c: "#38BDF8", centro: "#FEF08A" },
+  ];
+
+  return (
+    <g>
+      {/* Leafy green vine band */}
+      <path
+        d="M 67 63 Q 110 44 153 63"
+        fill="none"
+        stroke="#16A34A"
+        strokeWidth="6"
+        strokeLinecap="round"
+      />
+      {/* Little leaves */}
+      <ellipse cx="82" cy="55" rx="7" ry="3.5" transform="rotate(-25 82 55)" fill="#22C55E" />
+      <ellipse cx="101" cy="49" rx="7" ry="3.5" transform="rotate(-10 101 49)" fill="#4ADE80" />
+      <ellipse cx="120" cy="49" rx="7" ry="3.5" transform="rotate(10 120 49)" fill="#4ADE80" />
+      <ellipse cx="138" cy="55" rx="7" ry="3.5" transform="rotate(25 138 55)" fill="#22C55E" />
+
+      {/* Blossoms */}
+      {flores.map((fl, idx) => (
+        <g key={idx} transform={`translate(${fl.x}, ${fl.y})`}>
+          <circle cx="-5" cy="0" r="4.5" fill={fl.c} />
+          <circle cx="5" cy="0" r="4.5" fill={fl.c} />
+          <circle cx="0" cy="-5" r="4.5" fill={fl.c} />
+          <circle cx="0" cy="5" r="4.5" fill={fl.c} />
+          <circle cx="0" cy="0" r="3.4" fill={fl.centro} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function GorroCachecolSvg() {
+  return (
+    <g>
+      {/* Cozy Scarf Tail hanging down */}
+      <path
+        d="M 124 137 L 138 134 L 143 168 L 128 170 Z"
+        fill="#DC2626"
+        stroke="#991B1B"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <line x1="126" y1="151" x2="140" y2="149" stroke="#FEF3C7" strokeWidth="3.5" />
+      <line x1="127" y1="161" x2="142" y2="159" stroke="#14B8A6" strokeWidth="3.5" />
+
+      {/* Scarf Wrap around Neck */}
+      <path
+        d="M 71 131 Q 110 147 149 131 Q 147 144 110 153 Q 73 144 71 131 Z"
+        fill="#EF4444"
+        stroke="#991B1B"
+        strokeWidth="2"
+      />
+      <path
+        d="M 86 138 Q 110 147 134 138"
+        fill="none"
+        stroke="#FEF3C7"
+        strokeWidth="2.8"
+        strokeDasharray="6 5"
+        strokeLinecap="round"
+      />
+
+      {/* Winter Knit Beanie on Head */}
+      <path
+        d="M 72 58 Q 76 23 110 23 Q 144 23 148 58 Z"
+        fill="#EF4444"
+        stroke="#991B1B"
+        strokeWidth="2.5"
+      />
+      {/* Stripes on beanie */}
+      <path
+        d="M 79 42 Q 110 34 141 42"
+        fill="none"
+        stroke="#14B8A6"
+        strokeWidth="6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M 86 32 Q 110 26 134 32"
+        fill="none"
+        stroke="#FEF3C7"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      {/* Ribbed Folded Brim */}
+      <rect
+        x="69"
+        y="50"
+        width="82"
+        height="14"
+        rx="7"
+        fill="#FEF3C7"
+        stroke="#D97706"
+        strokeWidth="2"
+      />
+      {[80, 92, 104, 116, 128, 140].map((x) => (
+        <line
+          key={x}
+          x1={x}
+          y1="52"
+          x2={x}
+          y2="62"
+          stroke="#F59E0B"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+      ))}
+      {/* Fluffy Pom-Pom */}
+      <circle
+        cx="110"
+        cy="19"
+        r="9"
+        fill="#FFFFFF"
+        stroke="#CBD5E1"
+        strokeWidth="2"
+      />
+    </g>
+  );
+}
+
+function ExplorerCapeBackSvg() {
+  return (
+    <g>
+      {/* Flowing Explorer Cape behind the pet */}
+      <path
+        d="M 72 132 Q 44 162 48 192 Q 110 202 172 192 Q 176 162 148 132 Z"
+        fill="#B45309"
+        stroke="#78350F"
+        strokeWidth="2.8"
+        strokeLinejoin="round"
+      />
+      {/* Inner cape lining */}
+      <path
+        d="M 76 136 Q 55 164 58 186 Q 110 194 162 186 Q 165 164 144 136 Z"
+        fill="#EA580C"
+        opacity="0.7"
+      />
+    </g>
+  );
+}
+
+function ExplorerCapeFrontSvg() {
+  return (
+    <g>
+      {/* Cape Shoulders/Collar */}
+      <path
+        d="M 71 131 Q 110 146 149 131 Q 144 141 110 148 Q 76 141 71 131 Z"
+        fill="#D97706"
+        stroke="#78350F"
+        strokeWidth="2.2"
+      />
+      {/* Gold Explorer Compass Clasp */}
+      <circle
+        cx="110"
+        cy="141"
+        r="7.5"
+        fill="#FACC15"
+        stroke="#92400E"
+        strokeWidth="2"
+      />
+      <polygon points="110,136 113,141 110,146 107,141" fill="#EA580C" />
+    </g>
+  );
+}
+
+function CoroaCampeaoSvg() {
+  return (
+    <g>
+      {/* Crown base and 3 royal points */}
+      <path
+        d="M 76 58 L 72 28 L 93 42 L 110 20 L 127 42 L 148 28 L 144 58 Z"
+        fill="#FACC15"
+        stroke="#B45309"
+        strokeWidth="2.8"
+        strokeLinejoin="round"
+      />
+      {/* Inner golden highlight */}
+      <path
+        d="M 80 54 L 78 35 L 94 45 L 110 27 L 126 45 L 142 35 L 140 54 Z"
+        fill="#FEF08A"
+        opacity="0.55"
+      />
+      {/* Crown rim */}
+      <rect
+        x="75"
+        y="51"
+        width="70"
+        height="9"
+        rx="4.5"
+        fill="#F59E0B"
+        stroke="#B45309"
+        strokeWidth="2"
+      />
+      {/* Tip orbs */}
+      <circle cx="72" cy="27" r="4" fill="#FEF08A" stroke="#B45309" strokeWidth="1.5" />
+      <circle cx="110" cy="19" r="5" fill="#FEF08A" stroke="#B45309" strokeWidth="1.5" />
+      <circle cx="148" cy="27" r="4" fill="#FEF08A" stroke="#B45309" strokeWidth="1.5" />
+      {/* Royal Gems */}
+      <circle cx="110" cy="43" r="4.5" fill="#EF4444" stroke="#991B1B" strokeWidth="1.2" />
+      <circle cx="91" cy="47" r="3.5" fill="#0EA5E9" stroke="#0369A1" strokeWidth="1.2" />
+      <circle cx="129" cy="47" r="3.5" fill="#10B981" stroke="#047857" strokeWidth="1.2" />
+    </g>
+  );
+}
+
+export function AccessorySvgPreview({
+  codigo,
+  className = "w-16 h-16",
+}: {
+  codigo: CodigoAcessorio;
+  className?: string;
+}) {
+  const viewBoxes: Record<CodigoAcessorio, string> = {
+    oculos_sol: "58 75 104 42",
+    chapeu_palha: "46 18 128 58",
+    coroa_flores: "60 36 100 38",
+    gorro_cachecol: "56 10 108 168",
+    capa_explorador: "40 124 140 80",
+    coroa_campeao: "62 12 96 56",
+  };
+
+  return (
+    <svg
+      viewBox={viewBoxes[codigo]}
+      className={className}
+      role="img"
+      aria-label={`Ícone de ${codigo}`}
+    >
+      {codigo === "oculos_sol" && <OculosSolSvg eyeY={95} />}
+      {codigo === "chapeu_palha" && <ChapeuPalhaSvg />}
+      {codigo === "coroa_flores" && <CoroaFloresSvg />}
+      {codigo === "gorro_cachecol" && <GorroCachecolSvg />}
+      {codigo === "capa_explorador" && (
+        <g>
+          <ExplorerCapeBackSvg />
+          <ExplorerCapeFrontSvg />
+        </g>
+      )}
+      {codigo === "coroa_campeao" && <CoroaCampeaoSvg />}
+    </svg>
   );
 }
