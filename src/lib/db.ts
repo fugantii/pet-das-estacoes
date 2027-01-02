@@ -20,6 +20,7 @@ import {
   type PerfilJogador,
   type PetGameState,
   type ProgressoMissoesMapa,
+  type RecordeCorrida,
   type StatusPet,
   type TipoPet,
 } from "./game";
@@ -53,7 +54,8 @@ interface JoinedPetRow {
 function mapRowToState(
   row: JoinedPetRow,
   missoes: ProgressoMissoesMapa,
-  inventario: ItemInventario[]
+  inventario: ItemInventario[],
+  recordeCorrida: RecordeCorrida
 ): PetGameState {
   return {
     perfil: {
@@ -78,6 +80,7 @@ function mapRowToState(
     },
     missoes,
     inventario,
+    recordeCorrida,
   };
 }
 
@@ -162,11 +165,49 @@ export async function buscarInventario(
   }));
 }
 
+interface RecordeCorridaRow {
+  melhor_pontuacao: number;
+  melhor_distancia: number;
+  total_corridas: number;
+  melhor_estacao: Estacao;
+}
+
+export async function buscarRecordeCorrida(
+  jogadorId: string
+): Promise<RecordeCorrida> {
+  const sql = getSql();
+  const rows = (await sql`
+    SELECT melhor_pontuacao, melhor_distancia, total_corridas, melhor_estacao
+    FROM corrida_recordes
+    WHERE jogador_id = ${jogadorId}
+    LIMIT 1
+  `) as RecordeCorridaRow[];
+
+  if (rows.length === 0) {
+    return {
+      melhor_pontuacao: 0,
+      melhor_distancia: 0,
+      total_corridas: 0,
+      melhor_estacao: "primavera",
+    };
+  }
+
+  const row = rows[0];
+  return {
+    melhor_pontuacao: Number(row.melhor_pontuacao) || 0,
+    melhor_distancia: Number(row.melhor_distancia) || 0,
+    total_corridas: Number(row.total_corridas) || 0,
+    melhor_estacao: ESTACOES_LISTA.includes(row.melhor_estacao)
+      ? row.melhor_estacao
+      : "primavera",
+  };
+}
+
 export async function buscarPetPorJogadorId(
   jogadorId: string
 ): Promise<PetGameState | null> {
   const sql = getSql();
-  const [rawRows, missoes, inventario] = await Promise.all([
+  const [rawRows, missoes, inventario, recordeCorrida] = await Promise.all([
     sql`
       SELECT
         p.id,
@@ -189,6 +230,7 @@ export async function buscarPetPorJogadorId(
     `,
     buscarProgressoMissoes(jogadorId),
     buscarInventario(jogadorId),
+    buscarRecordeCorrida(jogadorId),
   ]);
 
   const rows = rawRows as JoinedPetRow[];
@@ -197,7 +239,7 @@ export async function buscarPetPorJogadorId(
     return null;
   }
 
-  return mapRowToState(rows[0], missoes, inventario);
+  return mapRowToState(rows[0], missoes, inventario, recordeCorrida);
 }
 
 export async function criarNovoPet(params: {
@@ -313,6 +355,12 @@ export async function criarNovoPet(params: {
         equipado: false,
       },
     ],
+    recordeCorrida: {
+      melhor_pontuacao: 0,
+      melhor_distancia: 0,
+      total_corridas: 0,
+      melhor_estacao: estacao,
+    },
   };
 }
 
@@ -855,8 +903,135 @@ export async function usarComidaEspecialNoBanco(
       status: novoStatus,
       missoes: estadoAtual.missoes,
       inventario: inventarioAtualizado,
+      recordeCorrida: estadoAtual.recordeCorrida,
     },
     xpGanho: comida.efeitos.xp,
+    moedasGanhas: recompensa.totalMoedasGanhas,
+    subiuNivel: recompensa.subiuNivel,
+    reacao,
+  };
+}
+
+export async function salvarResultadoCorridaNoBanco(params: {
+  jogadorId: string;
+  pontuacao: number;
+  distancia: number;
+  moedasColetadas: number;
+  estacao: Estacao;
+}): Promise<
+  | {
+      ok: true;
+      estado: PetGameState;
+      novoRecorde: boolean;
+      xpGanho: number;
+      moedasGanhas: number;
+      subiuNivel: boolean;
+      reacao: string;
+    }
+  | { ok: false; error: string; status: number }
+> {
+  const { jogadorId, pontuacao, distancia, moedasColetadas, estacao } = params;
+  const estadoAtual = await buscarPetPorJogadorId(jogadorId);
+  if (!estadoAtual) {
+    return { ok: false, error: "Bichinho não encontrado.", status: 404 };
+  }
+
+  const recordeAnterior = estadoAtual.recordeCorrida ?? {
+    melhor_pontuacao: 0,
+    melhor_distancia: 0,
+    total_corridas: 0,
+    melhor_estacao: estacao,
+  };
+
+  const novoRecorde =
+    pontuacao > recordeAnterior.melhor_pontuacao ||
+    (recordeAnterior.total_corridas === 0 && pontuacao > 0);
+
+  const melhorPontuacao = Math.max(recordeAnterior.melhor_pontuacao, pontuacao);
+  const melhorDistancia = Math.max(recordeAnterior.melhor_distancia, distancia);
+  const melhorEstacao =
+    pontuacao >= recordeAnterior.melhor_pontuacao
+      ? estacao
+      : recordeAnterior.melhor_estacao;
+
+  const sql = getSql();
+  await sql`
+    INSERT INTO corrida_recordes (
+      jogador_id,
+      melhor_pontuacao,
+      melhor_distancia,
+      total_corridas,
+      melhor_estacao,
+      atualizado_em
+    )
+    VALUES (
+      ${jogadorId},
+      ${melhorPontuacao},
+      ${melhorDistancia},
+      1,
+      ${melhorEstacao},
+      NOW()
+    )
+    ON CONFLICT (jogador_id)
+    DO UPDATE SET
+      melhor_pontuacao = GREATEST(corrida_recordes.melhor_pontuacao, ${pontuacao}),
+      melhor_distancia = GREATEST(corrida_recordes.melhor_distancia, ${distancia}),
+      total_corridas = corrida_recordes.total_corridas + 1,
+      melhor_estacao = CASE
+        WHEN ${pontuacao} >= corrida_recordes.melhor_pontuacao THEN ${estacao}
+        ELSE corrida_recordes.melhor_estacao
+      END,
+      atualizado_em = NOW()
+  `;
+
+  // Convert race performance into real Coins + XP for the pet
+  const moedasBase = Math.max(
+    5,
+    Math.min(80, moedasColetadas + Math.floor(pontuacao / 30))
+  );
+  const xpGanho = Math.max(
+    10,
+    Math.min(100, 10 + Math.floor(distancia / 25) + moedasColetadas * 2)
+  );
+
+  const decaimento = calcularDecaimento(estadoAtual.status);
+  const statusBase = decaimento.mudou ? decaimento.status : estadoAtual.status;
+
+  const novoStatus: StatusPet = {
+    fome: clampStatus(statusBase.fome - 4),
+    energia: clampStatus(statusBase.energia - 6),
+    alegria: clampStatus(statusBase.alegria + 22),
+    higiene: clampStatus(statusBase.higiene - 3),
+    ultima_atualizacao: new Date().toISOString(),
+  };
+
+  const recompensa = aplicarRecompensaNoPerfil(
+    estadoAtual.perfil,
+    xpGanho,
+    moedasBase
+  );
+
+  await salvarEstadoPet(recompensa.novoPerfil, novoStatus);
+  const recordeAtualizado = await buscarRecordeCorrida(jogadorId);
+
+  let reacao = `🏎️ Que corrida incrível! ${estadoAtual.perfil.nome_pet} fez ${pontuacao} pts e ganhou +${recompensa.totalMoedasGanhas} moedas e +${xpGanho} XP!`;
+  if (novoRecorde) {
+    reacao = `🏆 NOVO RECORDE na pista! ${estadoAtual.perfil.nome_pet} brilhou com ${pontuacao} pts (+${recompensa.totalMoedasGanhas} 🪙 e +${xpGanho} XP)!`;
+  } else if (recompensa.subiuNivel) {
+    reacao = `🎉 UAU! Depois da corrida, ${estadoAtual.perfil.nome_pet} subiu para o Nível ${recompensa.novoPerfil.nivel}!`;
+  }
+
+  return {
+    ok: true,
+    estado: {
+      perfil: recompensa.novoPerfil,
+      status: novoStatus,
+      missoes: estadoAtual.missoes,
+      inventario: estadoAtual.inventario,
+      recordeCorrida: recordeAtualizado,
+    },
+    novoRecorde,
+    xpGanho,
     moedasGanhas: recompensa.totalMoedasGanhas,
     subiuNivel: recompensa.subiuNivel,
     reacao,

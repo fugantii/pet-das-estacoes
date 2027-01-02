@@ -108,11 +108,19 @@ export interface ComidaDefinicao {
   };
 }
 
+export interface RecordeCorrida {
+  melhor_pontuacao: number;
+  melhor_distancia: number;
+  total_corridas: number;
+  melhor_estacao: Estacao;
+}
+
 export interface PetGameState {
   perfil: PerfilJogador;
   status: StatusPet;
   missoes: ProgressoMissoesMapa;
   inventario: ItemInventario[];
+  recordeCorrida?: RecordeCorrida;
 }
 
 export const PET_CATALOG: Record<

@@ -260,3 +260,218 @@ export function tocarSomEquipar(): void {
     volume: 0.13,
   });
 }
+
+// ==========================================
+// EFEITOS SONOROS DA CORRIDA DE KART
+// ==========================================
+
+let engineOsc: OscillatorNode | null = null;
+let engineFilter: BiquadFilterNode | null = null;
+let engineGain: GainNode | null = null;
+
+/** Inicia o som retrô suave do motorzinho do kart */
+export function iniciarMotorCorrida(): void {
+  if (!soundEnabled) {
+    pararMotorCorrida();
+    return;
+  }
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  if (engineOsc && engineGain) {
+    return;
+  }
+
+  try {
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(62, ctx.currentTime);
+
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(210, ctx.currentTime);
+    filter.Q.setValueAtTime(1.5, ctx.currentTime);
+
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.032, ctx.currentTime + 0.15);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start();
+    engineOsc = osc;
+    engineFilter = filter;
+    engineGain = gain;
+  } catch {
+    // Ignore audio context errors on restricted browsers
+  }
+}
+
+/** Atualiza o tom do motor conforme a velocidade e turbo */
+export function atualizarMotorCorrida(
+  velocidadeNorm: number,
+  turboAtivo: boolean
+): void {
+  if (!soundEnabled) {
+    pararMotorCorrida();
+    return;
+  }
+  if (!engineOsc || !engineGain || !engineFilter) {
+    iniciarMotorCorrida();
+    return;
+  }
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const clamped = Math.max(0, Math.min(1.5, velocidadeNorm));
+  const baseFreq = turboAtivo ? 105 + clamped * 68 : 58 + clamped * 58;
+  const filterFreq = turboAtivo ? 420 : 180 + clamped * 160;
+  const vol = turboAtivo ? 0.042 : 0.025 + clamped * 0.012;
+
+  engineOsc.frequency.setTargetAtTime(baseFreq, ctx.currentTime, 0.06);
+  engineFilter.frequency.setTargetAtTime(filterFreq, ctx.currentTime, 0.06);
+  engineGain.gain.setTargetAtTime(vol, ctx.currentTime, 0.06);
+}
+
+/** Para o som do motor de forma limpa */
+export function pararMotorCorrida(): void {
+  if (!engineOsc || !engineGain) return;
+  try {
+    const ctx = getAudioContext();
+    if (ctx) {
+      engineGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.04);
+      const oscToStop = engineOsc;
+      setTimeout(() => {
+        try {
+          oscToStop.stop();
+          oscToStop.disconnect();
+        } catch {
+          // ignore
+        }
+      }, 90);
+    } else {
+      engineOsc.stop();
+      engineOsc.disconnect();
+    }
+  } catch {
+    // ignore
+  }
+  engineOsc = null;
+  engineFilter = null;
+  engineGain = null;
+}
+
+/** Som arcade rápido de moedinha coletada na pista */
+export function tocarSomMoedaCorrida(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  playTone(ctx, {
+    freq: 1046.5, // C6
+    type: "square",
+    startOffset: 0,
+    duration: 0.06,
+    volume: 0.065,
+  });
+  playTone(ctx, {
+    freq: 1567.98, // G6
+    type: "sine",
+    startOffset: 0.055,
+    duration: 0.18,
+    volume: 0.14,
+  });
+}
+
+/** Som energético de turbo estilo Mario Kart */
+export function tocarSomTurboCorrida(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const notas = [
+    { freq: 523.25, offset: 0, dur: 0.08 },
+    { freq: 659.25, offset: 0.06, dur: 0.08 },
+    { freq: 783.99, offset: 0.12, dur: 0.08 },
+    { freq: 1046.5, offset: 0.18, dur: 0.16 },
+    { freq: 1318.51, offset: 0.28, dur: 0.22 },
+  ];
+
+  for (const n of notas) {
+    playTone(ctx, {
+      freq: n.freq,
+      type: "triangle",
+      startOffset: n.offset,
+      duration: n.dur,
+      volume: 0.15,
+    });
+  }
+}
+
+/** Som retrô suave de batida/giro do kart */
+export function tocarSomBatidaCorrida(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  playTone(ctx, {
+    freq: 240,
+    endFreq: 75,
+    type: "sawtooth",
+    startOffset: 0,
+    duration: 0.22,
+    volume: 0.12,
+  });
+  playTone(ctx, {
+    freq: 170,
+    endFreq: 55,
+    type: "triangle",
+    startOffset: 0.08,
+    duration: 0.24,
+    volume: 0.14,
+  });
+}
+
+/** Som de semáforo de largada (3, 2, 1, JÁ!) */
+export function tocarSomLargadaCorrida(ja: boolean): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  playTone(ctx, {
+    freq: ja ? 880 : 440,
+    type: "triangle",
+    startOffset: 0,
+    duration: ja ? 0.32 : 0.15,
+    volume: 0.16,
+  });
+}
+
+/** Som de chegada / comemoração ao fim da corrida */
+export function tocarSomChegadaCorrida(novoRecorde: boolean): void {
+  if (!soundEnabled) return;
+  if (novoRecorde) {
+    tocarSomSubirNivel();
+    return;
+  }
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const notas = [
+    { freq: 523.25, offset: 0, dur: 0.12 },
+    { freq: 659.25, offset: 0.11, dur: 0.12 },
+    { freq: 783.99, offset: 0.22, dur: 0.25 },
+  ];
+  for (const n of notas) {
+    playTone(ctx, {
+      freq: n.freq,
+      type: "triangle",
+      startOffset: n.offset,
+      duration: n.dur,
+      volume: 0.15,
+    });
+  }
+}

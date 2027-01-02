@@ -47,6 +47,7 @@ export async function GET(request: NextRequest) {
         status: decaimento.status,
         missoes: estado.missoes,
         inventario: estado.inventario,
+        recordeCorrida: estado.recordeCorrida,
       });
     }
 

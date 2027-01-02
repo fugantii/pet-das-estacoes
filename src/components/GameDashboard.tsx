@@ -30,6 +30,7 @@ import {
   VolumeX,
   Settings2,
   X,
+  Flag,
 } from "lucide-react";
 import { InstallAppButton } from "./PwaManager";
 import {
@@ -67,6 +68,7 @@ import {
 import { MissionModal } from "./MissionModal";
 import { ShopPanel } from "./ShopPanel";
 import { TrophyRoomPanel } from "./TrophyRoomPanel";
+import { KartRaceModal, type RaceFinishPayload } from "./KartRaceModal";
 
 interface GameDashboardProps {
   estadoInicial: PetGameState;
@@ -92,6 +94,7 @@ export function GameDashboard({
   const [missaoAberta, setMissaoAberta] = useState<MissaoDefinicao | null>(
     null
   );
+  const [corridaAberta, setCorridaAberta] = useState(false);
   const [animacao, setAnimacao] = useState<PetAnimacao>("idle");
   const [reacao, setReacao] = useState<string>(
     `Oi, ${estadoInicial.perfil.nome_jogador}! Vamos brincar hoje?`
@@ -745,6 +748,31 @@ export function GameDashboard({
               />
             </section>
 
+            {/* Highlight Kart Race Button */}
+            <button
+              type="button"
+              disabled={ocupado}
+              onClick={() => setCorridaAberta(true)}
+              className="shrink-0 w-full bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 hover:from-rose-600 hover:via-orange-600 hover:to-amber-600 text-white rounded-2xl border-b-4 border-rose-700 active:border-b-0 active:translate-y-0.5 px-4 py-2.5 shadow-md flex items-center justify-between gap-3 cursor-pointer transition"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="text-2xl shrink-0">🏎️</span>
+                <div className="text-left min-w-0">
+                  <p className="font-display font-bold text-sm sm:text-base leading-tight">
+                    Correr de Kart!
+                  </p>
+                  <p className="text-[11px] font-bold text-white/90 truncate">
+                    Pista de {estacaoInfo.nome} • Ganhe Moedas e XP!
+                  </p>
+                </div>
+              </div>
+              <span className="shrink-0 bg-white/25 backdrop-blur-xs text-white font-display font-bold text-xs px-3 py-1.5 rounded-xl border border-white/30">
+                {estado.recordeCorrida && estado.recordeCorrida.melhor_pontuacao > 0
+                  ? `🏆 ${estado.recordeCorrida.melhor_pontuacao} pts`
+                  : "Jogar ▶"}
+              </span>
+            </button>
+
             {/* Quick Backpack Special Foods Strip */}
             {comidasDisponiveis.length > 0 && (
               <section className="shrink-0 bg-white/90 backdrop-blur-md rounded-2xl border-2 border-white shadow-[0_6px_18px_rgba(15,23,42,0.05)] p-3">
@@ -959,18 +987,18 @@ export function GameDashboard({
         aria-label="Navegação principal"
         className="shrink-0 relative z-20 w-full bg-white/95 backdrop-blur-md border-t-2 border-white shadow-[0_-8px_24px_rgba(15,23,42,0.08)] pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] px-2"
       >
-        <div className="max-w-2xl mx-auto grid grid-cols-4 gap-1.5">
+        <div className="max-w-2xl mx-auto grid grid-cols-5 gap-1">
           <button
             type="button"
             onClick={() => setAbaAtiva("cuidar")}
-            className={`min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[11px] sm:text-xs transition cursor-pointer ${
+            className={`min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[10px] sm:text-xs transition cursor-pointer ${
               abaAtiva === "cuidar"
                 ? "bg-sky-500 text-white shadow-md"
                 : "text-slate-600 hover:bg-slate-100/80"
             }`}
           >
             <Heart
-              className={`w-6 h-6 ${abaAtiva === "cuidar" ? "fill-white" : ""}`}
+              className={`w-5 h-5 sm:w-6 sm:h-6 ${abaAtiva === "cuidar" ? "fill-white" : ""}`}
             />
             <span>Meu Pet</span>
           </button>
@@ -978,14 +1006,14 @@ export function GameDashboard({
           <button
             type="button"
             onClick={() => setAbaAtiva("missoes")}
-            className={`relative min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[11px] sm:text-xs transition cursor-pointer ${
+            className={`relative min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[10px] sm:text-xs transition cursor-pointer ${
               abaAtiva === "missoes"
                 ? "bg-violet-500 text-white shadow-md"
                 : "text-slate-600 hover:bg-slate-100/80"
             }`}
           >
             <div className="relative">
-              <Target className="w-6 h-6" />
+              <Target className="w-5 h-5 sm:w-6 sm:h-6" />
               <span
                 className={`absolute -top-1.5 -right-3 text-[9px] font-extrabold px-1.5 py-0.2 rounded-full border ${
                   abaAtiva === "missoes"
@@ -1003,28 +1031,37 @@ export function GameDashboard({
 
           <button
             type="button"
+            onClick={() => setCorridaAberta(true)}
+            className="min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[10px] sm:text-xs text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+          >
+            <Flag className="w-5 h-5 sm:w-6 sm:h-6" />
+            <span>Corrida</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setAbaAtiva("lojinha")}
-            className={`min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[11px] sm:text-xs transition cursor-pointer ${
+            className={`min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[10px] sm:text-xs transition cursor-pointer ${
               abaAtiva === "lojinha"
                 ? "bg-amber-500 text-white shadow-md"
                 : "text-slate-600 hover:bg-slate-100/80"
             }`}
           >
-            <ShoppingBag className="w-6 h-6" />
+            <ShoppingBag className="w-5 h-5 sm:w-6 sm:h-6" />
             <span>Lojinha</span>
           </button>
 
           <button
             type="button"
             onClick={() => setAbaAtiva("trofeus")}
-            className={`relative min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[11px] sm:text-xs transition cursor-pointer ${
+            className={`relative min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[10px] sm:text-xs transition cursor-pointer ${
               abaAtiva === "trofeus"
                 ? "bg-emerald-500 text-white shadow-md"
                 : "text-slate-600 hover:bg-slate-100/80"
             }`}
           >
             <div className="relative">
-              <Trophy className="w-6 h-6" />
+              <Trophy className="w-5 h-5 sm:w-6 sm:h-6" />
               {totalTrofeus > 0 && (
                 <span
                   className={`absolute -top-1.5 -right-3 text-[9px] font-extrabold px-1.5 py-0.2 rounded-full border ${
@@ -1146,6 +1183,42 @@ export function GameDashboard({
           salvando={salvandoMissao}
           onCompletar={aoCompletarMissao}
           onFechar={() => setMissaoAberta(null)}
+        />
+      )}
+
+      {/* Kart Race Minigame Modal */}
+      {corridaAberta && (
+        <KartRaceModal
+          perfil={perfil}
+          acessoriosEquipados={acessoriosEquipados}
+          recordeAtual={
+            estado.recordeCorrida ?? {
+              melhor_pontuacao: 0,
+              melhor_distancia: 0,
+              total_corridas: 0,
+              melhor_estacao: perfil.estacao_atual,
+            }
+          }
+          somAtivo={somAtivo}
+          onAlternarSom={alternarSom}
+          onCorridaFinalizada={(payload: RaceFinishPayload) => {
+            setEstado({
+              perfil: payload.perfil,
+              status: payload.status,
+              missoes: payload.missoes,
+              inventario: payload.inventario,
+              recordeCorrida: payload.recordeCorrida,
+            });
+            setReacao(payload.reacao);
+            setAnimacao("feliz");
+            setGanhoFlutuante({
+              xp: payload.xpGanho,
+              moedas: payload.moedasGanhas,
+              subiuNivel: payload.subiuNivel,
+            });
+            agendarRetornoIdle(3800);
+          }}
+          onFechar={() => setCorridaAberta(false)}
         />
       )}
     </main>
