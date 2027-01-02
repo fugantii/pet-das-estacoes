@@ -75,6 +75,7 @@ interface KartRaceModalProps {
   acessoriosEquipados: CodigoAcessorio[];
   recordeAtual: RecordeCorrida;
   somAtivo: boolean;
+  modoInicial?: "menu" | "livre" | "campeonato" | "oficina";
   onAlternarSom: () => void;
   onPerfilAtualizado?: (
     perfil: PerfilJogador,
@@ -252,12 +253,16 @@ export function KartRaceModal({
   acessoriosEquipados,
   recordeAtual,
   somAtivo,
+  modoInicial = "menu",
   onAlternarSom,
   onPerfilAtualizado,
   onCorridaFinalizada,
   onFechar,
 }: KartRaceModalProps) {
-  const [oficinaAberta, setOficinaAberta] = useState(false);
+  const [oficinaAberta, setOficinaAberta] = useState(
+    modoInicial === "oficina"
+  );
+  const autoStartRef = useRef(false);
   const [salvandoOficina, setSalvandoOficina] = useState(false);
   const [erroOficina, setErroOficina] = useState<string | null>(null);
   const [raceMode, setRaceMode] = useState<RaceMode>("livre");
@@ -545,6 +550,17 @@ export function KartRaceModal({
     },
     [perfil.estacao_atual, seedStageEnvironment]
   );
+
+  useEffect(() => {
+    if (autoStartRef.current) return;
+    if (modoInicial === "livre" || modoInicial === "campeonato") {
+      autoStartRef.current = true;
+      const t = setTimeout(() => {
+        iniciarLargada(modoInicial);
+      }, 0);
+      return () => clearTimeout(t);
+    }
+  }, [modoInicial, iniciarLargada]);
 
   const avancarProximaEtapa = useCallback(() => {
     const g = gameRef.current;

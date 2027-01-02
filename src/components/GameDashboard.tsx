@@ -7,7 +7,6 @@ import {
   Moon,
   Droplets,
   Coins,
-  Star,
   Sparkles,
   Copy,
   Check,
@@ -30,7 +29,6 @@ import {
   VolumeX,
   Settings2,
   X,
-  Flag,
 } from "lucide-react";
 import { InstallAppButton } from "./PwaManager";
 import {
@@ -75,6 +73,7 @@ import { ShopPanel } from "./ShopPanel";
 import { TrophyRoomPanel } from "./TrophyRoomPanel";
 import { KartRaceModal, type RaceFinishPayload } from "./KartRaceModal";
 import { RiverRaidModal, type RiverRaidFinishPayload } from "./RiverRaidModal";
+import { ArcadeHubPanel } from "./ArcadeHubPanel";
 import {
   BauTesouroSvg,
   DailyChestModal,
@@ -99,14 +98,18 @@ export function GameDashboard({
 }: GameDashboardProps) {
   const [estado, setEstado] = useState<PetGameState>(estadoInicial);
   const [abaAtiva, setAbaAtiva] = useState<
-    "cuidar" | "missoes" | "lojinha" | "trofeus"
-  >("cuidar");
+    "pet" | "jogar" | "missoes" | "loja" | "trofeus"
+  >("pet");
   const [somAtivo, setSomAtivo] = useState<boolean>(true);
   const [missaoAberta, setMissaoAberta] = useState<MissaoDefinicao | null>(
     null
   );
   const [corridaAberta, setCorridaAberta] = useState(false);
+  const [corridaModoInicial, setCorridaModoInicial] = useState<
+    "menu" | "livre" | "campeonato" | "oficina"
+  >("menu");
   const [vooAberto, setVooAberto] = useState(false);
+  const [mochilaAberta, setMochilaAberta] = useState(false);
   const [animacao, setAnimacao] = useState<PetAnimacao>("idle");
   const [reacao, setReacao] = useState<string>(
     `Oi, ${estadoInicial.perfil.nome_jogador}! Vamos brincar hoje?`
@@ -521,39 +524,62 @@ export function GameDashboard({
 
       {/* FIXED TOP APP HEADER */}
       <div className="shrink-0 relative z-10 w-full max-w-2xl mx-auto px-3 pt-[max(0.5rem,env(safe-area-inset-top))] space-y-2">
-        {/* Top Utility Row: Brand, Install App, Sound & Options */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-full border-2 border-white shadow-sm min-w-0">
-            <span className="text-sm sm:text-base shrink-0">🐾</span>
-            <span className="font-display font-bold text-xs sm:text-sm text-slate-700 truncate">
-              Pet das Estações
+        {/* Clean & Compact Header: Pet Name/Level (Left) • Coins (Center) • Sound & Gear (Right) */}
+        <header className="bg-white/92 backdrop-blur-md rounded-2xl border-2 border-white shadow-[0_6px_20px_rgba(15,23,42,0.08)] px-3 py-2 flex items-center justify-between gap-2">
+          {/* Left: Level + Pet Name + Slim XP */}
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white font-display font-bold text-base sm:text-lg flex items-center justify-center shadow-sm border-2 border-white shrink-0">
+              {perfil.nivel}
+            </div>
+            <div className="min-w-0 flex-1 max-w-[140px] sm:max-w-[180px]">
+              <div className="flex items-center gap-1">
+                <h1 className="font-display text-sm sm:text-base font-bold text-slate-800 leading-none truncate">
+                  {perfil.nome_pet}
+                </h1>
+                <span className="text-xs shrink-0" title={PET_CATALOG[perfil.tipo_pet].nome}>
+                  {estacaoInfo.emoji}
+                </span>
+              </div>
+              <div className="mt-1 flex items-center gap-1.5">
+                <div className="flex-1 h-2 bg-slate-200/80 rounded-full overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-pink-500 transition-all duration-500"
+                    style={{ width: `${Math.max(6, xpPorcentagem)}%` }}
+                  />
+                </div>
+                <span className="text-[10px] font-extrabold text-slate-600 shrink-0 tabular-nums">
+                  Nv.{perfil.nivel}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Center: Coins Pill */}
+          <div className="shrink-0 flex items-center gap-1.5 bg-amber-100 border-2 border-amber-300 rounded-full px-3 py-1 shadow-xs">
+            <Coins className="w-4 h-4 text-amber-600 fill-amber-300 shrink-0" />
+            <span className="font-display text-sm sm:text-base font-bold text-amber-950 tabular-nums">
+              {perfil.moedas}
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <InstallAppButton />
-
+          {/* Right: 2 Discrete Icons (Sound & Backup Code Gear) */}
+          <div className="flex items-center justify-end gap-1.5 shrink-0 flex-1">
             <button
               type="button"
               onClick={alternarSom}
               aria-pressed={somAtivo}
               aria-label={somAtivo ? "Desligar som" : "Ligar som"}
-              className={`inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full border-2 font-display font-bold text-xs shadow-sm transition cursor-pointer ${
+              title={somAtivo ? "Som ligado" : "Som desligado"}
+              className={`inline-flex items-center justify-center w-9 h-9 rounded-full border-2 shadow-xs transition cursor-pointer ${
                 somAtivo
                   ? "bg-emerald-500 hover:bg-emerald-600 text-white border-white"
-                  : "bg-white/90 hover:bg-white text-slate-600 border-slate-200"
+                  : "bg-slate-100 hover:bg-white text-slate-500 border-slate-200"
               }`}
             >
               {somAtivo ? (
-                <>
-                  <Volume2 className="w-4 h-4" />
-                  <span className="hidden sm:inline">Som</span>
-                </>
+                <Volume2 className="w-4 h-4" />
               ) : (
-                <>
-                  <VolumeX className="w-4 h-4 text-rose-500" />
-                  <span className="hidden sm:inline">Mudo</span>
-                </>
+                <VolumeX className="w-4 h-4 text-rose-500" />
               )}
             </button>
 
@@ -563,131 +589,55 @@ export function GameDashboard({
                 setConfirmarNovo(false);
                 setOpcoesAbertas(true);
               }}
-              aria-label="Opções e código do bichinho"
-              title="Opções e código salvo"
-              className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/90 hover:bg-white border-2 border-white text-slate-600 shadow-sm transition cursor-pointer"
+              aria-label="Opções e código de transferência"
+              title="Código de transferência e opções"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-slate-100 hover:bg-white border-2 border-white text-slate-700 shadow-xs transition cursor-pointer"
             >
               <Settings2 className="w-4 h-4" />
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* Season Selector Bar */}
+        {/* Compact & Sleek 4-Seasons Pill Selector */}
         <nav
           aria-label="Seletor de Estações do Ano"
-          className="bg-white/90 backdrop-blur-md rounded-2xl border-2 border-white shadow-[0_6px_18px_rgba(15,23,42,0.07)] p-1.5"
+          className="bg-white/90 backdrop-blur-md rounded-full border-2 border-white shadow-[0_4px_14px_rgba(15,23,42,0.06)] p-1"
         >
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-4 gap-1">
             {ESTACOES_LISTA.map((est) => {
               const info = ESTACOES_CONFIG[est];
               const ativa = perfil.estacao_atual === est;
-              const trofeus = missoes[est]?.trofeusMestre ?? 0;
               return (
                 <button
                   key={est}
                   type="button"
                   disabled={ocupado}
                   onClick={() => mudarEstacao(est)}
-                  className={`relative rounded-xl py-1.5 px-1 sm:px-2.5 border-b-[3px] font-display font-bold text-[11px] sm:text-sm flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-70 ${
+                  className={`rounded-full py-1.5 px-1.5 sm:px-2.5 font-display font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-70 ${
                     ativa
-                      ? `bg-gradient-to-r ${info.corAtivo} shadow-sm`
-                      : "bg-slate-50/90 hover:bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                      ? `bg-gradient-to-r ${info.corAtivo} border-b-2 shadow-sm`
+                      : "text-slate-700 hover:bg-slate-100/80"
                   }`}
                 >
                   <span className="shrink-0">{SEASON_ICONS[est]}</span>
                   <span className="truncate">{info.nome}</span>
-                  {trofeus > 0 && (
-                    <span
-                      title={`${info.tituloMestre} (${trofeus}x)`}
-                      className={`text-[9px] px-1 rounded-full font-extrabold shrink-0 ${
-                        ativa
-                          ? "bg-white/25 text-white"
-                          : "bg-amber-100 text-amber-800"
-                      }`}
-                    >
-                      🏆{trofeus}
-                    </span>
-                  )}
                 </button>
               );
             })}
           </div>
         </nav>
-
-        {/* Compact Pet Header: Level, XP & Coins */}
-        <header className="bg-white/90 backdrop-blur-md rounded-2xl border-2 border-white shadow-[0_6px_20px_rgba(15,23,42,0.07)] px-3 py-2.5 sm:px-4 sm:py-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-amber-300 to-orange-400 text-white font-display font-bold text-lg flex items-center justify-center shadow-sm border-2 border-white shrink-0">
-                {perfil.nivel}
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <h1 className="font-display text-lg sm:text-xl font-bold text-slate-800 leading-none truncate">
-                    {perfil.nome_pet}
-                  </h1>
-                  <span
-                    className={`text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full border shrink-0 ${estacaoInfo.corBadge}`}
-                  >
-                    {estacaoInfo.emoji} {PET_CATALOG[perfil.tipo_pet].nome}
-                  </span>
-                </div>
-                <p className="text-[11px] font-bold text-slate-500 mt-0.5 truncate">
-                  Nível {perfil.nivel} • {perfil.nome_jogador}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              {totalTrofeus > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setAbaAtiva("trofeus")}
-                  className="flex items-center gap-1 bg-violet-100 border-2 border-violet-300 rounded-xl px-2.5 py-1 shadow-sm cursor-pointer hover:bg-violet-200 transition"
-                  title="Abrir Sala de Troféus"
-                >
-                  <Trophy className="w-3.5 h-3.5 text-violet-600" />
-                  <span className="font-display text-sm font-bold text-violet-900">
-                    {totalTrofeus}
-                  </span>
-                </button>
-              )}
-
-              <div className="flex items-center gap-1.5 bg-amber-100 border-2 border-amber-300 rounded-xl px-2.5 py-1 shadow-sm">
-                <Coins className="w-4 h-4 text-amber-500 fill-amber-300" />
-                <span className="font-display text-sm sm:text-base font-bold text-amber-900">
-                  {perfil.moedas}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Slim XP Progress Bar */}
-          <div className="mt-2 flex items-center gap-2">
-            <span className="flex items-center gap-1 text-[11px] font-extrabold text-purple-600 shrink-0">
-              <Star className="w-3 h-3 text-purple-500 fill-purple-400" />
-              XP
-            </span>
-            <div className="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200 p-0.5">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-violet-400 via-fuchsia-400 to-pink-400 transition-all duration-500"
-                style={{ width: `${Math.max(4, xpPorcentagem)}%` }}
-              />
-            </div>
-            <span className="text-[11px] font-bold text-slate-500 shrink-0">
-              {perfil.xp}/{xpNecessario}
-            </span>
-          </div>
-        </header>
       </div>
 
       {/* SCROLLABLE MAIN APP CONTENT */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar relative z-10 w-full max-w-2xl mx-auto px-3 py-2 flex flex-col gap-2.5">
-        {abaAtiva === "cuidar" ? (
-          <>
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar relative z-10 w-full max-w-2xl mx-auto px-3 py-2 flex flex-col">
+        {abaAtiva === "pet" ? (
+          <div
+            key="pet"
+            className="animate-tab-enter flex-1 min-h-0 flex flex-col gap-2.5"
+          >
             {/* CENTER STAGE: Dynamic Seasonal SVG Landscape + Animated Pet */}
             <section
-              className={`relative overflow-hidden rounded-[1.75rem] border-4 border-white shadow-[0_12px_32px_rgba(15,23,42,0.1)] bg-gradient-to-b ${estacaoInfo.gradientePalco} px-3 pt-3 pb-3 flex-1 min-h-[210px] sm:min-h-[270px] flex flex-col items-center justify-between`}
+              className={`relative overflow-hidden rounded-3xl border-4 border-white shadow-[0_12px_32px_rgba(15,23,42,0.12)] bg-gradient-to-b ${estacaoInfo.gradientePalco} px-3 pt-3 pb-3 flex-1 min-h-[210px] sm:min-h-[260px] flex flex-col items-center justify-between`}
             >
               <SeasonalStageBackdrop estacao={perfil.estacao_atual} />
 
@@ -695,7 +645,7 @@ export function GameDashboard({
               <div className="relative z-10 max-w-md w-full flex flex-col items-center">
                 {ganhoFlutuante &&
                   (ganhoFlutuante.xp > 0 || ganhoFlutuante.moedas > 0) && (
-                    <div className="mb-1.5 inline-flex items-center gap-2 bg-amber-400 text-amber-950 font-display font-bold text-xs sm:text-sm px-3 py-0.5 rounded-full shadow-md animate-bounce">
+                    <div className="mb-1.5 inline-flex items-center gap-2 bg-amber-400 text-amber-950 font-display font-bold text-xs sm:text-sm px-3 py-0.5 rounded-full shadow-md border border-amber-200 animate-bounce">
                       <Sparkles className="w-3.5 h-3.5" />
                       {ganhoFlutuante.xp > 0 && (
                         <span>+{ganhoFlutuante.xp} XP</span>
@@ -706,24 +656,57 @@ export function GameDashboard({
                     </div>
                   )}
 
-                <div className="bg-white/95 backdrop-blur-sm border-2 border-sky-200 rounded-2xl px-3.5 py-2 shadow-sm text-center">
-                  <p className="text-xs sm:text-sm font-bold text-slate-700 leading-snug">
+                <div className="bg-white/95 backdrop-blur-sm border-2 border-white rounded-2xl px-3.5 py-2 shadow-sm text-center">
+                  <p className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
                     {reacao}
                   </p>
                 </div>
               </div>
 
-              {/* Animated SVG Pet */}
+              {/* Animated SVG Pet (Main Focus) */}
               <div className="relative z-10 my-auto">
                 <PetSvg
                   tipo={perfil.tipo_pet}
                   animacao={animacaoAtual}
                   acessoriosEquipados={acessoriosEquipados}
-                  className="w-36 h-36 sm:w-52 sm:h-52"
+                  className="w-40 h-40 sm:w-56 sm:h-56 drop-shadow-md"
                 />
               </div>
 
-              {/* Daily Treasure Chest Floating Button */}
+              {/* Special Foods Quick Backpack Pill (Bottom-Left Corner if any) */}
+              {comidasDisponiveis.length > 0 && (
+                <div className="absolute bottom-2.5 left-2.5 z-20">
+                  {mochilaAberta && (
+                    <div className="mb-1.5 bg-white/95 backdrop-blur-md border-2 border-amber-300 rounded-2xl p-2 shadow-xl flex flex-wrap gap-1.5 max-w-[220px]">
+                      {comidasDisponiveis.map(({ comida, quantidade }) => (
+                        <button
+                          key={comida.codigo}
+                          type="button"
+                          disabled={ocupado}
+                          onClick={() => {
+                            setMochilaAberta(false);
+                            void usarComidaEspecial(comida.codigo);
+                          }}
+                          className="inline-flex items-center gap-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl px-2 py-1 text-xs font-bold text-slate-800 cursor-pointer"
+                        >
+                          <span>{comida.emoji}</span>
+                          <span>x{quantidade}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setMochilaAberta((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 bg-white/90 hover:bg-white border-2 border-amber-300 rounded-2xl px-2.5 py-1.5 shadow-sm text-xs font-display font-bold text-amber-950 cursor-pointer transition"
+                  >
+                    <span>🎒</span>
+                    <span>Comidinhas</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Daily Treasure Chest Corner Button (Never covers scenery/pet) */}
               <button
                 type="button"
                 onClick={() => setBauDiarioAberto(true)}
@@ -736,40 +719,40 @@ export function GameDashboard({
                 className={`absolute bottom-2.5 right-2.5 z-20 flex flex-col items-center gap-0.5 rounded-2xl px-2 py-1.5 border-2 transition cursor-pointer ${
                   bauDisponivelHoje
                     ? "bg-amber-100/95 border-amber-400 shadow-[0_0_18px_rgba(245,158,11,0.65)] animate-bounce"
-                    : "bg-white/85 hover:bg-white border-white/90 shadow-sm opacity-90"
+                    : "bg-white/90 hover:bg-white border-white shadow-sm"
                 }`}
               >
-                <div className="w-11 h-9 sm:w-12 sm:h-10">
+                <div className="w-10 h-8 sm:w-11 sm:h-9">
                   <BauTesouroSvg
                     aberto={!bauDisponivelHoje}
                     brilhando={bauDisponivelHoje}
                   />
                 </div>
-                <span className="font-display font-bold text-[10px] text-amber-900 leading-none">
+                <span className="font-display font-bold text-[10px] text-amber-950 leading-none">
                   {bauDisponivelHoje ? "Baú! ✨" : "Baú ✓"}
                 </span>
               </button>
             </section>
 
-            {/* 4 COLORED STATUS BARS (2x2 compact grid for mobile) */}
-            <section className="shrink-0 bg-white/90 backdrop-blur-md rounded-2xl border-2 border-white shadow-[0_6px_20px_rgba(15,23,42,0.06)] px-3 py-2.5">
+            {/* 4 SLIM COLORED STATUS BARS */}
+            <section className="shrink-0 bg-white/92 backdrop-blur-md rounded-2xl border-2 border-white shadow-[0_6px_18px_rgba(15,23,42,0.06)] px-3 py-2.5">
               <div className="grid grid-cols-2 gap-x-3 gap-y-2">
                 <StatusBar
                   titulo="Fome"
                   valor={status.fome}
                   corBarra="from-orange-400 to-amber-500"
                   corFundo="bg-orange-100"
-                  corTexto="text-orange-700"
-                  icone={<Cookie className="w-3.5 h-3.5 text-orange-500" />}
+                  corTexto="text-orange-800"
+                  icone={<Cookie className="w-3.5 h-3.5 text-orange-600" />}
                 />
                 <StatusBar
                   titulo="Energia"
                   valor={status.energia}
                   corBarra="from-yellow-400 to-amber-400"
                   corFundo="bg-yellow-100"
-                  corTexto="text-amber-700"
+                  corTexto="text-amber-800"
                   icone={
-                    <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+                    <Zap className="w-3.5 h-3.5 text-amber-600 fill-amber-400" />
                   }
                 />
                 <StatusBar
@@ -777,9 +760,9 @@ export function GameDashboard({
                   valor={status.alegria}
                   corBarra="from-pink-400 to-rose-500"
                   corFundo="bg-pink-100"
-                  corTexto="text-pink-700"
+                  corTexto="text-pink-800"
                   icone={
-                    <Heart className="w-3.5 h-3.5 text-pink-500 fill-pink-400" />
+                    <Heart className="w-3.5 h-3.5 text-pink-600 fill-pink-400" />
                   }
                 />
                 <StatusBar
@@ -787,13 +770,13 @@ export function GameDashboard({
                   valor={status.higiene}
                   corBarra="from-cyan-400 to-sky-500"
                   corFundo="bg-cyan-100"
-                  corTexto="text-cyan-700"
-                  icone={<ShowerHead className="w-3.5 h-3.5 text-cyan-600" />}
+                  corTexto="text-cyan-800"
+                  icone={<ShowerHead className="w-3.5 h-3.5 text-cyan-700" />}
                 />
               </div>
             </section>
 
-            {/* 4 BIG ACTION BUTTONS */}
+            {/* 4 BIG TACTILE 3D CARE BUTTONS */}
             <section className="shrink-0 grid grid-cols-4 gap-2 sm:gap-3">
               <ActionButton
                 titulo="Alimentar"
@@ -828,96 +811,28 @@ export function GameDashboard({
                 onClick={() => executarAcao("banho")}
               />
             </section>
-
-            {/* Highlight Kart Race Button */}
-            <button
-              type="button"
-              disabled={ocupado}
-              onClick={() => setCorridaAberta(true)}
-              className="shrink-0 w-full bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 hover:from-rose-600 hover:via-orange-600 hover:to-amber-600 text-white rounded-2xl border-b-4 border-rose-700 active:border-b-0 active:translate-y-0.5 px-4 py-2.5 shadow-md flex items-center justify-between gap-3 cursor-pointer transition"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="text-2xl shrink-0">🏎️</span>
-                <div className="text-left min-w-0">
-                  <p className="font-display font-bold text-sm sm:text-base leading-tight">
-                    Correr de Kart!
-                  </p>
-                  <p className="text-[11px] font-bold text-white/90 truncate">
-                    Pista de {estacaoInfo.nome} • Ganhe Moedas e XP!
-                  </p>
-                </div>
-              </div>
-              <span className="shrink-0 bg-white/25 backdrop-blur-xs text-white font-display font-bold text-xs px-3 py-1.5 rounded-xl border border-white/30">
-                {estado.recordeCorrida && estado.recordeCorrida.melhor_pontuacao > 0
-                  ? `🏆 ${estado.recordeCorrida.melhor_pontuacao} pts`
-                  : "Jogar ▶"}
-              </span>
-            </button>
-
-            {/* Highlight River Raid "Voo das Estações" Button */}
-            <button
-              type="button"
-              disabled={ocupado}
-              onClick={() => setVooAberto(true)}
-              className="shrink-0 w-full bg-gradient-to-r from-sky-500 via-cyan-500 to-teal-500 hover:from-sky-600 hover:via-cyan-600 hover:to-teal-600 text-white rounded-2xl border-b-4 border-sky-700 active:border-b-0 active:translate-y-0.5 px-4 py-2.5 shadow-md flex items-center justify-between gap-3 cursor-pointer transition"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="text-2xl shrink-0">✈️</span>
-                <div className="text-left min-w-0">
-                  <p className="font-display font-bold text-sm sm:text-base leading-tight">
-                    Voo das Estações!
-                  </p>
-                  <p className="text-[11px] font-bold text-white/90 truncate">
-                    Rio de {estacaoInfo.nome} • Desvie, abasteça e atire!
-                  </p>
-                </div>
-              </div>
-              <span className="shrink-0 bg-white/25 backdrop-blur-xs text-white font-display font-bold text-xs px-3 py-1.5 rounded-xl border border-white/30">
-                {perfil.recorde_river_raid > 0
-                  ? `🏆 ${perfil.recorde_river_raid} pts`
-                  : "Voar ▶"}
-              </span>
-            </button>
-
-            {/* Quick Backpack Special Foods Strip */}
-            {comidasDisponiveis.length > 0 && (
-              <section className="shrink-0 bg-white/90 backdrop-blur-md rounded-2xl border-2 border-white shadow-[0_6px_18px_rgba(15,23,42,0.05)] p-3">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <p className="font-display font-bold text-xs sm:text-sm text-slate-700 flex items-center gap-1.5">
-                    <span>🎒</span>
-                    <span>Comidinhas na Mochila</span>
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setAbaAtiva("lojinha")}
-                    className="text-xs font-extrabold text-amber-700 hover:text-amber-900 underline cursor-pointer"
-                  >
-                    Abrir Lojinha
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {comidasDisponiveis.map(({ comida, quantidade }) => (
-                    <button
-                      key={comida.codigo}
-                      type="button"
-                      disabled={ocupado}
-                      onClick={() => usarComidaEspecial(comida.codigo)}
-                      className="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 border-2 border-amber-200 rounded-2xl px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm transition cursor-pointer disabled:opacity-60"
-                    >
-                      <span className="text-base">{comida.emoji}</span>
-                      <span>{comida.nome}</span>
-                      <span className="bg-amber-200 text-amber-900 px-1.5 py-0.2 rounded-full text-[11px] font-extrabold">
-                        x{quantidade}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
-          </>
+          </div>
+        ) : abaAtiva === "jogar" ? (
+          <div key="jogar" className="animate-tab-enter">
+            <ArcadeHubPanel
+              nomePet={perfil.nome_pet}
+              estacaoAtual={perfil.estacao_atual}
+              recordeCorrida={estado.recordeCorrida}
+              recordeRiverRaid={perfil.recorde_river_raid}
+              ocupado={ocupado}
+              onAbrirCorrida={(modo) => {
+                setCorridaModoInicial(modo);
+                setCorridaAberta(true);
+              }}
+              onAbrirVoo={() => setVooAberto(true)}
+            />
+          </div>
         ) : abaAtiva === "missoes" ? (
           /* SEASONAL MISSIONS PANEL */
-          <section className="bg-white/95 backdrop-blur-md rounded-3xl border-4 border-white shadow-[0_12px_32px_rgba(15,23,42,0.1)] p-4 sm:p-5 space-y-4">
+          <section
+            key="missoes"
+            className="animate-tab-enter bg-white/95 backdrop-blur-md rounded-3xl border-4 border-white shadow-[0_12px_32px_rgba(15,23,42,0.1)] p-4 sm:p-5 space-y-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-800 flex items-center gap-2">
@@ -1054,11 +969,11 @@ export function GameDashboard({
               </div>
             </div>
           </section>
-        ) : abaAtiva === "lojinha" ? (
-          <div className="space-y-2.5">
+        ) : abaAtiva === "loja" ? (
+          <div key="loja" className="animate-tab-enter space-y-2.5">
             {reacao && (
               <div className="bg-white/95 border-2 border-amber-200 rounded-2xl px-3.5 py-2 shadow-sm text-center">
-                <p className="text-xs sm:text-sm font-bold text-slate-700">
+                <p className="text-xs sm:text-sm font-bold text-slate-800">
                   {reacao}
                 </p>
               </div>
@@ -1071,57 +986,86 @@ export function GameDashboard({
               onComprar={comprarItemLoja}
               onAlternarAcessorio={alternarAcessorio}
               onUsarComida={usarComidaEspecial}
+              onAbrirOficina={() => {
+                setCorridaModoInicial("oficina");
+                setCorridaAberta(true);
+              }}
             />
           </div>
         ) : (
-          <TrophyRoomPanel
-            missoes={missoes}
-            inventario={inventario}
-            recordeCorrida={estado.recordeCorrida}
-            conquistasSecretas={perfil.conquistas_secretas ?? []}
-            nomeJogador={perfil.nome_jogador}
-            nomePet={perfil.nome_pet}
-            estacaoAtual={perfil.estacao_atual}
-            onIrParaEstacao={(est) => {
-              void mudarEstacao(est);
-              setAbaAtiva("missoes");
-            }}
-          />
+          <div key="trofeus" className="animate-tab-enter">
+            <TrophyRoomPanel
+              missoes={missoes}
+              inventario={inventario}
+              recordeCorrida={estado.recordeCorrida}
+              conquistasSecretas={perfil.conquistas_secretas ?? []}
+              nomeJogador={perfil.nome_jogador}
+              nomePet={perfil.nome_pet}
+              estacaoAtual={perfil.estacao_atual}
+              onIrParaEstacao={(est) => {
+                void mudarEstacao(est);
+                setAbaAtiva("missoes");
+              }}
+            />
+          </div>
         )}
       </div>
 
-      {/* FIXED BOTTOM NAVIGATION BAR (Native App Tab Bar) */}
+      {/* FIXED 5-TAB BOTTOM NAVIGATION BAR */}
       <nav
         aria-label="Navegação principal"
         className="shrink-0 relative z-20 w-full bg-white/95 backdrop-blur-md border-t-2 border-white shadow-[0_-8px_24px_rgba(15,23,42,0.08)] pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] px-2"
       >
-        <div className="max-w-2xl mx-auto grid grid-cols-5 gap-1">
+        <div className="max-w-2xl mx-auto grid grid-cols-5 gap-1.5">
           <button
             type="button"
-            onClick={() => setAbaAtiva("cuidar")}
-            className={`min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[10px] sm:text-xs transition cursor-pointer ${
-              abaAtiva === "cuidar"
-                ? "bg-sky-500 text-white shadow-md"
+            onClick={() => setAbaAtiva("pet")}
+            className={`min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[11px] sm:text-xs transition cursor-pointer ${
+              abaAtiva === "pet"
+                ? "bg-sky-500 text-white border-b-[3px] border-sky-700 shadow-md"
                 : "text-slate-600 hover:bg-slate-100/80"
             }`}
           >
             <Heart
-              className={`w-5 h-5 sm:w-6 sm:h-6 ${abaAtiva === "cuidar" ? "fill-white" : ""}`}
+              className={`w-5 h-5 sm:w-6 sm:h-6 ${
+                abaAtiva === "pet" ? "fill-white text-white" : "text-rose-500"
+              }`}
             />
-            <span>Meu Pet</span>
+            <span>Pet</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAbaAtiva("jogar")}
+            className={`min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[11px] sm:text-xs transition cursor-pointer ${
+              abaAtiva === "jogar"
+                ? "bg-fuchsia-500 text-white border-b-[3px] border-fuchsia-700 shadow-md"
+                : "text-slate-600 hover:bg-slate-100/80"
+            }`}
+          >
+            <Gamepad2
+              className={`w-5 h-5 sm:w-6 sm:h-6 ${
+                abaAtiva === "jogar" ? "text-white" : "text-fuchsia-500"
+              }`}
+            />
+            <span>Jogar</span>
           </button>
 
           <button
             type="button"
             onClick={() => setAbaAtiva("missoes")}
-            className={`relative min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[10px] sm:text-xs transition cursor-pointer ${
+            className={`relative min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[11px] sm:text-xs transition cursor-pointer ${
               abaAtiva === "missoes"
-                ? "bg-violet-500 text-white shadow-md"
+                ? "bg-violet-500 text-white border-b-[3px] border-violet-700 shadow-md"
                 : "text-slate-600 hover:bg-slate-100/80"
             }`}
           >
             <div className="relative">
-              <Target className="w-5 h-5 sm:w-6 sm:h-6" />
+              <Target
+                className={`w-5 h-5 sm:w-6 sm:h-6 ${
+                  abaAtiva === "missoes" ? "text-white" : "text-violet-500"
+                }`}
+              />
               <span
                 className={`absolute -top-1.5 -right-3 text-[9px] font-extrabold px-1.5 py-0.2 rounded-full border ${
                   abaAtiva === "missoes"
@@ -1139,37 +1083,36 @@ export function GameDashboard({
 
           <button
             type="button"
-            onClick={() => setCorridaAberta(true)}
-            className="min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[10px] sm:text-xs text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-          >
-            <Flag className="w-5 h-5 sm:w-6 sm:h-6" />
-            <span>Corrida</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAbaAtiva("lojinha")}
-            className={`min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[10px] sm:text-xs transition cursor-pointer ${
-              abaAtiva === "lojinha"
-                ? "bg-amber-500 text-white shadow-md"
+            onClick={() => setAbaAtiva("loja")}
+            className={`min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[11px] sm:text-xs transition cursor-pointer ${
+              abaAtiva === "loja"
+                ? "bg-amber-500 text-white border-b-[3px] border-amber-700 shadow-md"
                 : "text-slate-600 hover:bg-slate-100/80"
             }`}
           >
-            <ShoppingBag className="w-5 h-5 sm:w-6 sm:h-6" />
-            <span>Lojinha</span>
+            <ShoppingBag
+              className={`w-5 h-5 sm:w-6 sm:h-6 ${
+                abaAtiva === "loja" ? "text-white" : "text-amber-500"
+              }`}
+            />
+            <span>Loja</span>
           </button>
 
           <button
             type="button"
             onClick={() => setAbaAtiva("trofeus")}
-            className={`relative min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[10px] sm:text-xs transition cursor-pointer ${
+            className={`relative min-h-[56px] rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[11px] sm:text-xs transition cursor-pointer ${
               abaAtiva === "trofeus"
-                ? "bg-emerald-500 text-white shadow-md"
+                ? "bg-emerald-500 text-white border-b-[3px] border-emerald-700 shadow-md"
                 : "text-slate-600 hover:bg-slate-100/80"
             }`}
           >
             <div className="relative">
-              <Trophy className="w-5 h-5 sm:w-6 sm:h-6" />
+              <Trophy
+                className={`w-5 h-5 sm:w-6 sm:h-6 ${
+                  abaAtiva === "trofeus" ? "text-white" : "text-emerald-500"
+                }`}
+              />
               {totalTrofeus > 0 && (
                 <span
                   className={`absolute -top-1.5 -right-3 text-[9px] font-extrabold px-1.5 py-0.2 rounded-full border ${
@@ -1215,6 +1158,10 @@ export function GameDashboard({
               >
                 <X className="w-4 h-4" />
               </button>
+            </div>
+
+            <div className="flex justify-center">
+              <InstallAppButton />
             </div>
 
             <div className="bg-sky-50 border-2 border-sky-100 rounded-2xl p-3 space-y-2">
@@ -1334,6 +1281,7 @@ export function GameDashboard({
             }
           }
           somAtivo={somAtivo}
+          modoInicial={corridaModoInicial}
           onAlternarSom={alternarSom}
           onPerfilAtualizado={(novoPerfil, novasConquistas) => {
             setEstado((prev) => ({

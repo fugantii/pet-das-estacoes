@@ -9,6 +9,7 @@ import {
   Shirt,
   Sparkles,
   Utensils,
+  Wrench,
 } from "lucide-react";
 import {
   ACESSORIOS_CATALOG,
@@ -30,6 +31,7 @@ interface ShopPanelProps {
     equipar: boolean
   ) => Promise<void>;
   onUsarComida: (codigo: CodigoComida) => Promise<void>;
+  onAbrirOficina?: () => void;
 }
 
 export function ShopPanel({
@@ -40,6 +42,7 @@ export function ShopPanel({
   onComprar,
   onAlternarAcessorio,
   onUsarComida,
+  onAbrirOficina,
 }: ShopPanelProps) {
   const [secao, setSecao] = useState<"acessorios" | "comidas">("acessorios");
 
@@ -296,6 +299,35 @@ export function ShopPanel({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Quick Shortcut to Oficina de Kart */}
+      {onAbrirOficina && (
+        <div className="pt-2 border-t border-slate-100">
+          <button
+            type="button"
+            disabled={ocupado}
+            onClick={onAbrirOficina}
+            className="w-full bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-500 hover:from-indigo-600 hover:via-violet-600 hover:to-purple-600 text-white rounded-2xl border-b-4 border-indigo-800 active:border-b-0 active:translate-y-[3px] px-4 py-3 shadow-md flex items-center justify-between gap-3 cursor-pointer transition disabled:opacity-60"
+          >
+            <div className="flex items-center gap-3 min-w-0 text-left">
+              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                <Wrench className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-display font-bold text-sm sm:text-base leading-tight">
+                  Oficina de Kart
+                </p>
+                <p className="text-[11px] font-bold text-white/90 truncate">
+                  Pintar o kart e melhorar Motor, Pneus e Turbo!
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 bg-white/25 text-white font-display font-bold text-xs px-3 py-1.5 rounded-xl border border-white/30">
+              Abrir 🔧
+            </span>
+          </button>
         </div>
       )}
     </section>
