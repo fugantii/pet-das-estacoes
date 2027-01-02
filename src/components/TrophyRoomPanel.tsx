@@ -4,10 +4,13 @@ import React from "react";
 import { Award, CheckCircle2, Crown, Lock, Sparkles, Trophy } from "lucide-react";
 import {
   ACESSORIOS_CATALOG,
+  CONQUISTAS_SECRETAS_CATALOG,
   ESTACOES_CONFIG,
   ESTACOES_LISTA,
   getMissoesDaEstacao,
+  PREMIO_CONQUISTA_MOEDAS,
   TROFEU_CAMPEONATO_CODIGO,
+  type CodigoConquistaSecreta,
   type Estacao,
   type ItemInventario,
   type ProgressoMissoesMapa,
@@ -18,6 +21,7 @@ interface TrophyRoomPanelProps {
   missoes: ProgressoMissoesMapa;
   inventario: ItemInventario[];
   recordeCorrida?: RecordeCorrida;
+  conquistasSecretas?: CodigoConquistaSecreta[];
   nomeJogador: string;
   nomePet: string;
   estacaoAtual: Estacao;
@@ -68,6 +72,7 @@ export function TrophyRoomPanel({
   missoes,
   inventario,
   recordeCorrida,
+  conquistasSecretas = [],
   nomeJogador,
   nomePet,
   estacaoAtual,
@@ -308,6 +313,83 @@ export function TrophyRoomPanel({
             </div>
           );
         })}
+      </div>
+
+      {/* Conquistas Secretas */}
+      <div className="pt-3 border-t-2 border-slate-100 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-lg sm:text-xl font-bold text-slate-800 flex items-center gap-2">
+              <span>🔮</span>
+              <span>Conquistas Secretas</span>
+            </h3>
+            <p className="text-xs font-bold text-slate-500">
+              Descubra os mistérios secretos para ganhar +{PREMIO_CONQUISTA_MOEDAS} Moedas em cada um!
+            </p>
+          </div>
+          <span className="text-xs font-extrabold bg-violet-100 text-violet-800 border border-violet-300 px-3 py-1 rounded-full">
+            {conquistasSecretas.length}/{CONQUISTAS_SECRETAS_CATALOG.length} descobertas
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {CONQUISTAS_SECRETAS_CATALOG.map((conq) => {
+            const desbloqueada = conquistasSecretas.includes(conq.codigo);
+            return (
+              <div
+                key={conq.codigo}
+                className={`rounded-2xl border-2 p-3.5 flex items-center gap-3 transition ${
+                  desbloqueada
+                    ? `bg-gradient-to-br ${conq.corBadge} shadow-sm`
+                    : "bg-slate-50/90 border-slate-200"
+                }`}
+              >
+                <div
+                  className={`w-12 h-12 rounded-2xl border-2 flex items-center justify-center shrink-0 ${
+                    desbloqueada
+                      ? "bg-white border-amber-300 text-2xl shadow-xs"
+                      : "bg-slate-200/80 border-slate-300 text-slate-500"
+                  }`}
+                >
+                  {desbloqueada ? (
+                    <span>{conq.emoji}</span>
+                  ) : (
+                    <div className="flex flex-col items-center leading-none">
+                      <Lock className="w-4 h-4" />
+                      <span className="font-display font-bold text-[10px] mt-0.5">
+                        ???
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <h4 className="font-display font-bold text-sm text-slate-800 truncate">
+                      {desbloqueada ? conq.titulo : "Mistério Secreto ???"}
+                    </h4>
+                    {desbloqueada && (
+                      <span className="text-[10px] font-extrabold bg-emerald-500 text-white px-2 py-0.5 rounded-full shrink-0">
+                        +{PREMIO_CONQUISTA_MOEDAS} 🪙
+                      </span>
+                    )}
+                  </div>
+
+                  {desbloqueada ? (
+                    <p className="text-xs font-bold text-emerald-700 flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{conq.dica}</span>
+                    </p>
+                  ) : (
+                    <p className="text-xs font-semibold text-slate-500">
+                      <strong className="text-violet-700">Dica:</strong> {conq.dica}
+                    </p>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </section>
   );

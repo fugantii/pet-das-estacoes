@@ -2,6 +2,7 @@ import { neon } from "@neondatabase/serverless";
 import {
   ACESSORIOS_CATALOG,
   aplicarRecompensaNoPerfil,
+  BAU_DIARIO_PREMIOS,
   BONUS_MESTRE_ESTACAO,
   calcularDecaimento,
   clampStatus,
@@ -9,16 +10,29 @@ import {
   ESTACOES_CONFIG,
   ESTACOES_LISTA,
   getAcessorioPorCodigo,
+  getAcessoriosEquipados,
   getComidaPorCodigo,
+  getDataBrasilHoje,
+  getDataBrasilOntem,
+  getKartCorConfig,
   getMissaoPorCodigo,
   getMissoesDaEstacao,
+  getPrecoMelhoriaKart,
+  KART_CORES_CATALOG,
+  MAX_NIVEL_KART,
   PREMIO_CAMPEONATO_MOEDAS,
+  PREMIO_CONQUISTA_MOEDAS,
   TROFEU_CAMPEONATO_CODIGO,
   type CodigoAcessorio,
   type CodigoComida,
+  type CodigoConquistaSecreta,
   type CodigoMissao,
   type Estacao,
+  type EstacoesVisitadasDia,
   type ItemInventario,
+  type KartCor,
+  type KartMelhorias,
+  type KartMelhoriaTipo,
   type PerfilJogador,
   type PetGameState,
   type ProgressoMissoesMapa,
@@ -46,11 +60,62 @@ interface JoinedPetRow {
   xp: number;
   moedas: number;
   estacao_atual: Estacao;
+  ultimo_bau_data: string | null;
+  dias_seguidos: number;
+  conquistas_secretas: unknown;
+  total_alimentacoes: number;
+  estacoes_visitadas_dia: unknown;
+  kart_cor: string | null;
+  kart_melhorias: unknown;
   fome: number;
   energia: number;
   alegria: number;
   higiene: number;
   ultima_atualizacao: string | Date;
+}
+
+function parseJsonSafe<T>(val: unknown, fallback: T): T {
+  if (val === null || val === undefined) return fallback;
+  if (typeof val === "string") {
+    try {
+      return JSON.parse(val) as T;
+    } catch {
+      return fallback;
+    }
+  }
+  return val as T;
+}
+
+function normalizarEstacoesVisitadas(
+  raw: unknown,
+  estacaoAtual: Estacao
+): EstacoesVisitadasDia {
+  const hoje = getDataBrasilHoje();
+  const parsed = parseJsonSafe<Partial<EstacoesVisitadasDia>>(raw, {});
+  if (parsed.data !== hoje || !Array.isArray(parsed.estacoes)) {
+    return { data: hoje, estacoes: [estacaoAtual] };
+  }
+  const validas = parsed.estacoes.filter((e): e is Estacao =>
+    ESTACOES_LISTA.includes(e)
+  );
+  if (!validas.includes(estacaoAtual)) {
+    validas.push(estacaoAtual);
+  }
+  return { data: hoje, estacoes: Array.from(new Set(validas)) };
+}
+
+function normalizarKartMelhorias(raw: unknown): KartMelhorias {
+  const parsed = parseJsonSafe<Partial<KartMelhorias>>(raw, {});
+  const clampLvl = (v: unknown) => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 1) return 1;
+    return Math.min(MAX_NIVEL_KART, Math.floor(n));
+  };
+  return {
+    motor: clampLvl(parsed.motor),
+    pneus: clampLvl(parsed.pneus),
+    turbo: clampLvl(parsed.turbo),
+  };
 }
 
 function mapRowToState(
@@ -59,6 +124,16 @@ function mapRowToState(
   inventario: ItemInventario[],
   recordeCorrida: RecordeCorrida
 ): PetGameState {
+  const conquistasRaw = parseJsonSafe<unknown[]>(row.conquistas_secretas, []);
+  const conquistas = Array.isArray(conquistasRaw)
+    ? (conquistasRaw.filter((c) => typeof c === "string") as CodigoConquistaSecreta[])
+    : [];
+  const kartCor = (
+    KART_CORES_CATALOG.some((c) => c.codigo === row.kart_cor)
+      ? row.kart_cor
+      : "vermelho"
+  ) as KartCor;
+
   return {
     perfil: {
       id: row.id,
@@ -69,6 +144,16 @@ function mapRowToState(
       xp: Number(row.xp),
       moedas: Number(row.moedas),
       estacao_atual: row.estacao_atual,
+      ultimo_bau_data: row.ultimo_bau_data ?? null,
+      dias_seguidos: Number(row.dias_seguidos) || 0,
+      conquistas_secretas: conquistas,
+      total_alimentacoes: Number(row.total_alimentacoes) || 0,
+      estacoes_visitadas_dia: normalizarEstacoesVisitadas(
+        row.estacoes_visitadas_dia,
+        row.estacao_atual
+      ),
+      kart_cor: kartCor,
+      kart_melhorias: normalizarKartMelhorias(row.kart_melhorias),
     },
     status: {
       fome: Number(row.fome),
@@ -232,6 +317,13 @@ export async function buscarPetPorJogadorId(
         p.xp,
         p.moedas,
         p.estacao_atual,
+        p.ultimo_bau_data,
+        p.dias_seguidos,
+        p.conquistas_secretas,
+        p.total_alimentacoes,
+        p.estacoes_visitadas_dia,
+        p.kart_cor,
+        p.kart_melhorias,
         s.fome,
         s.energia,
         s.alegria,
@@ -264,6 +356,11 @@ export async function criarNovoPet(params: {
 }): Promise<PetGameState> {
   const sql = getSql();
   const estacao: Estacao = params.estacaoAtual ?? "primavera";
+  const estacoesDiaInicial: EstacoesVisitadasDia = {
+    data: getDataBrasilHoje(),
+    estacoes: [estacao],
+  };
+  const melhoriasInicial: KartMelhorias = { motor: 1, pneus: 1, turbo: 1 };
 
   const perfis = (await sql`
     INSERT INTO perfil_jogador (
@@ -273,7 +370,10 @@ export async function criarNovoPet(params: {
       nivel,
       xp,
       moedas,
-      estacao_atual
+      estacao_atual,
+      estacoes_visitadas_dia,
+      kart_cor,
+      kart_melhorias
     )
     VALUES (
       ${params.nomeJogador},
@@ -282,7 +382,10 @@ export async function criarNovoPet(params: {
       1,
       0,
       50,
-      ${estacao}
+      ${estacao},
+      ${JSON.stringify(estacoesDiaInicial)}::jsonb,
+      'vermelho',
+      ${JSON.stringify(melhoriasInicial)}::jsonb
     )
     RETURNING
       id,
@@ -293,7 +396,16 @@ export async function criarNovoPet(params: {
       xp,
       moedas,
       estacao_atual
-  `) as PerfilJogador[];
+  `) as Omit<
+    PerfilJogador,
+    | "ultimo_bau_data"
+    | "dias_seguidos"
+    | "conquistas_secretas"
+    | "total_alimentacoes"
+    | "estacoes_visitadas_dia"
+    | "kart_cor"
+    | "kart_melhorias"
+  >[];
 
   const perfil = perfis[0];
 
@@ -348,6 +460,13 @@ export async function criarNovoPet(params: {
       nivel: Number(perfil.nivel),
       xp: Number(perfil.xp),
       moedas: Number(perfil.moedas),
+      ultimo_bau_data: null,
+      dias_seguidos: 0,
+      conquistas_secretas: [],
+      total_alimentacoes: 0,
+      estacoes_visitadas_dia: estacoesDiaInicial,
+      kart_cor: "vermelho",
+      kart_melhorias: melhoriasInicial,
     },
     status: {
       fome: Number(status.fome),
@@ -411,13 +530,147 @@ export async function salvarEstadoPet(
 export async function atualizarEstacaoPet(
   jogadorId: string,
   estacao: Estacao
+): Promise<{
+  estado: PetGameState | null;
+  novasConquistas: CodigoConquistaSecreta[];
+}> {
+  const sql = getSql();
+  const atual = await buscarPetPorJogadorId(jogadorId);
+  if (!atual) {
+    return { estado: null, novasConquistas: [] };
+  }
+
+  const hoje = getDataBrasilHoje();
+  const prevDia = atual.perfil.estacoes_visitadas_dia;
+  const estacoesHoje =
+    prevDia.data === hoje ? [...prevDia.estacoes] : [];
+  if (!estacoesHoje.includes(estacao)) {
+    estacoesHoje.push(estacao);
+  }
+  const novoEstacoesDia: EstacoesVisitadasDia = {
+    data: hoje,
+    estacoes: estacoesHoje,
+  };
+
+  await sql`
+    UPDATE perfil_jogador
+    SET
+      estacao_atual = ${estacao},
+      estacoes_visitadas_dia = ${JSON.stringify(novoEstacoesDia)}::jsonb,
+      atualizado_em = NOW()
+    WHERE id = ${jogadorId}
+  `;
+
+  return verificarEDesbloquearConquistasNoBanco(jogadorId);
+}
+
+export async function incrementarAlimentacaoNoBanco(
+  jogadorId: string
 ): Promise<void> {
   const sql = getSql();
   await sql`
     UPDATE perfil_jogador
-    SET estacao_atual = ${estacao}, atualizado_em = NOW()
+    SET
+      total_alimentacoes = COALESCE(total_alimentacoes, 0) + 1,
+      atualizado_em = NOW()
     WHERE id = ${jogadorId}
   `;
+}
+
+export async function verificarEDesbloquearConquistasNoBanco(
+  jogadorId: string,
+  context?: { pilotoIntocavel?: boolean }
+): Promise<{
+  estado: PetGameState | null;
+  novasConquistas: CodigoConquistaSecreta[];
+}> {
+  const estadoAtual = await buscarPetPorJogadorId(jogadorId);
+  if (!estadoAtual) {
+    return { estado: null, novasConquistas: [] };
+  }
+
+  const jaDesbloqueadas = new Set<CodigoConquistaSecreta>(
+    estadoAtual.perfil.conquistas_secretas
+  );
+  const novas: CodigoConquistaSecreta[] = [];
+  const hoje = getDataBrasilHoje();
+
+  // 1. Viajante do Tempo: visitar todas as 4 estações no mesmo dia
+  if (
+    !jaDesbloqueadas.has("viajante_tempo") &&
+    estadoAtual.perfil.estacoes_visitadas_dia.data === hoje &&
+    ESTACOES_LISTA.every((e) =>
+      estadoAtual.perfil.estacoes_visitadas_dia.estacoes.includes(e)
+    )
+  ) {
+    novas.push("viajante_tempo");
+  }
+
+  // 2. Chef Carinhoso: alimentar o pet 10 vezes no total
+  if (
+    !jaDesbloqueadas.has("chef_carinhoso") &&
+    estadoAtual.perfil.total_alimentacoes >= 10
+  ) {
+    novas.push("chef_carinhoso");
+  }
+
+  // 3. Piloto Intocável: terminar uma corrida sem perder nenhum coração
+  if (
+    !jaDesbloqueadas.has("piloto_intocavel") &&
+    context?.pilotoIntocavel === true
+  ) {
+    novas.push("piloto_intocavel");
+  }
+
+  // 4. Cheio de Estilo: equipar um acessório no pet e pintar o kart de outra cor
+  const acessoriosEquipados = getAcessoriosEquipados(estadoAtual.inventario);
+  if (
+    !jaDesbloqueadas.has("cheio_de_estilo") &&
+    acessoriosEquipados.length > 0 &&
+    estadoAtual.perfil.kart_cor !== "vermelho"
+  ) {
+    novas.push("cheio_de_estilo");
+  }
+
+  // 5. Fiel Companheiro: abrir o Baú Diário por 3 dias seguidos
+  if (
+    !jaDesbloqueadas.has("fiel_companheiro") &&
+    estadoAtual.perfil.dias_seguidos >= 3
+  ) {
+    novas.push("fiel_companheiro");
+  }
+
+  // 6. Mecânico Mestre: levar qualquer melhoria da Oficina de Kart até o nível 5
+  const m = estadoAtual.perfil.kart_melhorias;
+  if (
+    !jaDesbloqueadas.has("mecanico_mestre") &&
+    (m.motor >= 5 || m.pneus >= 5 || m.turbo >= 5)
+  ) {
+    novas.push("mecanico_mestre");
+  }
+
+  if (novas.length === 0) {
+    return { estado: estadoAtual, novasConquistas: [] };
+  }
+
+  const listaAtualizada = [...estadoAtual.perfil.conquistas_secretas, ...novas];
+  const bonusMoedas = novas.length * PREMIO_CONQUISTA_MOEDAS;
+
+  const sql = getSql();
+  await sql`
+    UPDATE perfil_jogador
+    SET
+      conquistas_secretas = ${JSON.stringify(listaAtualizada)}::jsonb,
+      moedas = moedas + ${bonusMoedas},
+      atualizado_em = NOW()
+    WHERE id = ${jogadorId}
+  `;
+
+  const estadoAtualizado = await buscarPetPorJogadorId(jogadorId);
+  return {
+    estado: estadoAtualizado,
+    novasConquistas: novas,
+  };
 }
 
 export async function concluirMissaoNoBanco(
@@ -781,7 +1034,12 @@ export async function alternarAcessorioNoBanco(
   codigoAcessorio: CodigoAcessorio,
   equipar: boolean
 ): Promise<
-  | { ok: true; estado: PetGameState; reacao: string }
+  | {
+      ok: true;
+      estado: PetGameState;
+      novasConquistas: CodigoConquistaSecreta[];
+      reacao: string;
+    }
   | { ok: false; error: string; status: number }
 > {
   const acessorio = getAcessorioPorCodigo(codigoAcessorio);
@@ -830,14 +1088,15 @@ export async function alternarAcessorioNoBanco(
     WHERE jogador_id = ${jogadorId} AND codigo_item = ${codigoAcessorio}
   `;
 
-  const atualizado = await buscarPetPorJogadorId(jogadorId);
-  if (!atualizado) {
+  const check = await verificarEDesbloquearConquistasNoBanco(jogadorId);
+  if (!check.estado) {
     return { ok: false, error: "Bichinho não encontrado.", status: 404 };
   }
 
   return {
     ok: true,
-    estado: atualizado,
+    estado: check.estado,
+    novasConquistas: check.novasConquistas,
     reacao: equipar
       ? `✨ ${estadoAtual.perfil.nome_pet} colocou "${acessorio.nome}"! Que estilo!`
       : `👕 ${estadoAtual.perfil.nome_pet} guardou "${acessorio.nome}" no armário.`,
@@ -854,6 +1113,7 @@ export async function usarComidaEspecialNoBanco(
       xpGanho: number;
       moedasGanhas: number;
       subiuNivel: boolean;
+      novasConquistas: CodigoConquistaSecreta[];
       reacao: string;
     }
   | { ok: false; error: string; status: number }
@@ -905,7 +1165,10 @@ export async function usarComidaEspecialNoBanco(
   );
 
   await salvarEstadoPet(recompensa.novoPerfil, novoStatus);
-  const inventarioAtualizado = await buscarInventario(jogadorId);
+  await incrementarAlimentacaoNoBanco(jogadorId);
+  const check = await verificarEDesbloquearConquistasNoBanco(jogadorId);
+  const inventarioAtualizado =
+    check.estado?.inventario ?? (await buscarInventario(jogadorId));
 
   let reacao = `${comida.emoji} Nham nham! ${estadoAtual.perfil.nome_pet} adorou "${comida.nome}" (+${comida.efeitos.xp} XP)!`;
   if (recompensa.subiuNivel) {
@@ -914,7 +1177,7 @@ export async function usarComidaEspecialNoBanco(
 
   return {
     ok: true,
-    estado: {
+    estado: check.estado ?? {
       perfil: recompensa.novoPerfil,
       status: novoStatus,
       missoes: estadoAtual.missoes,
@@ -924,6 +1187,7 @@ export async function usarComidaEspecialNoBanco(
     xpGanho: comida.efeitos.xp,
     moedasGanhas: recompensa.totalMoedasGanhas,
     subiuNivel: recompensa.subiuNivel,
+    novasConquistas: check.novasConquistas,
     reacao,
   };
 }
@@ -937,6 +1201,7 @@ export async function salvarResultadoCorridaNoBanco(params: {
   modo?: "livre" | "campeonato";
   campeonatoVencido?: boolean;
   etapaAlcancada?: number;
+  semPerderCoracao?: boolean;
 }): Promise<
   | {
       ok: true;
@@ -945,6 +1210,7 @@ export async function salvarResultadoCorridaNoBanco(params: {
       xpGanho: number;
       moedasGanhas: number;
       subiuNivel: boolean;
+      novasConquistas: CodigoConquistaSecreta[];
       reacao: string;
     }
   | { ok: false; error: string; status: number }
@@ -958,6 +1224,7 @@ export async function salvarResultadoCorridaNoBanco(params: {
     modo = "livre",
     campeonatoVencido = false,
     etapaAlcancada = 1,
+    semPerderCoracao = false,
   } = params;
   const estadoAtual = await buscarPetPorJogadorId(jogadorId);
   if (!estadoAtual) {
@@ -1098,11 +1365,14 @@ export async function salvarResultadoCorridaNoBanco(params: {
   );
 
   await salvarEstadoPet(recompensa.novoPerfil, novoStatus);
+  const check = await verificarEDesbloquearConquistasNoBanco(jogadorId, {
+    pilotoIntocavel: semPerderCoracao,
+  });
   const [recordeAtualizado, inventarioAtualizado] = await Promise.all([
     buscarRecordeCorrida(jogadorId),
     isCampeonato && campeonatoVencido
       ? buscarInventario(jogadorId)
-      : Promise.resolve(estadoAtual.inventario),
+      : Promise.resolve(check.estado?.inventario ?? estadoAtual.inventario),
   ]);
 
   let reacao = `🏎️ Que corrida incrível! ${estadoAtual.perfil.nome_pet} fez ${pontuacao} pts e ganhou +${recompensa.totalMoedasGanhas} moedas e +${xpGanho} XP!`;
@@ -1118,7 +1388,7 @@ export async function salvarResultadoCorridaNoBanco(params: {
 
   return {
     ok: true,
-    estado: {
+    estado: check.estado ?? {
       perfil: recompensa.novoPerfil,
       status: novoStatus,
       missoes: estadoAtual.missoes,
@@ -1129,6 +1399,220 @@ export async function salvarResultadoCorridaNoBanco(params: {
     xpGanho,
     moedasGanhas: recompensa.totalMoedasGanhas,
     subiuNivel: recompensa.subiuNivel,
+    novasConquistas: check.novasConquistas,
     reacao,
+  };
+}
+
+export async function abrirBauDiarioNoBanco(jogadorId: string): Promise<
+  | {
+      ok: true;
+      estado: PetGameState;
+      diaTrilha: number;
+      moedasGanhas: number;
+      xpGanho: number;
+      alegriaMax: boolean;
+      diasSeguidos: number;
+      subiuNivel: boolean;
+      novasConquistas: CodigoConquistaSecreta[];
+      reacao: string;
+    }
+  | { ok: false; error: string; status: number }
+> {
+  const estadoAtual = await buscarPetPorJogadorId(jogadorId);
+  if (!estadoAtual) {
+    return { ok: false, error: "Bichinho não encontrado.", status: 404 };
+  }
+
+  const hoje = getDataBrasilHoje();
+  const ontem = getDataBrasilOntem();
+  const ultimoBau = estadoAtual.perfil.ultimo_bau_data;
+
+  if (ultimoBau === hoje) {
+    return {
+      ok: false,
+      error: "Você já abriu o Baú de hoje! Volte amanhã para mais prêmios.",
+      status: 400,
+    };
+  }
+
+  const novoDiasSeguidos =
+    ultimoBau === ontem ? estadoAtual.perfil.dias_seguidos + 1 : 1;
+  const diaTrilha = ((novoDiasSeguidos - 1) % 7) + 1;
+  const premio = BAU_DIARIO_PREMIOS[diaTrilha - 1];
+
+  const recompensa = aplicarRecompensaNoPerfil(
+    estadoAtual.perfil,
+    premio.xp,
+    premio.moedas
+  );
+
+  const novoStatus: StatusPet = {
+    ...estadoAtual.status,
+    alegria: premio.alegriaMax ? 100 : estadoAtual.status.alegria,
+    ultima_atualizacao: new Date().toISOString(),
+  };
+
+  const sql = getSql();
+  await sql`
+    UPDATE perfil_jogador
+    SET
+      ultimo_bau_data = ${hoje},
+      dias_seguidos = ${novoDiasSeguidos},
+      nivel = ${recompensa.novoPerfil.nivel},
+      xp = ${recompensa.novoPerfil.xp},
+      moedas = ${recompensa.novoPerfil.moedas},
+      atualizado_em = NOW()
+    WHERE id = ${jogadorId}
+  `;
+
+  if (premio.alegriaMax) {
+    await sql`
+      UPDATE status_pet
+      SET alegria = 100, ultima_atualizacao = NOW()
+      WHERE jogador_id = ${jogadorId}
+    `;
+  }
+
+  const check = await verificarEDesbloquearConquistasNoBanco(jogadorId);
+  const estadoFinal = check.estado ?? {
+    ...estadoAtual,
+    perfil: {
+      ...recompensa.novoPerfil,
+      ultimo_bau_data: hoje,
+      dias_seguidos: novoDiasSeguidos,
+    },
+    status: novoStatus,
+  };
+
+  const reacao = premio.alegriaMax
+    ? `👑 SUPER BAÚ DOURADO! ${estadoAtual.perfil.nome_pet} ganhou +${recompensa.totalMoedasGanhas} moedas e Alegria no máximo!`
+    : `🎁 Baú do Dia ${diaTrilha} aberto! +${recompensa.totalMoedasGanhas} moedas${
+        premio.xp > 0 ? ` e +${premio.xp} XP` : ""
+      }!`;
+
+  return {
+    ok: true,
+    estado: estadoFinal,
+    diaTrilha,
+    moedasGanhas: recompensa.totalMoedasGanhas,
+    xpGanho: premio.xp,
+    alegriaMax: premio.alegriaMax,
+    diasSeguidos: novoDiasSeguidos,
+    subiuNivel: recompensa.subiuNivel,
+    novasConquistas: check.novasConquistas,
+    reacao,
+  };
+}
+
+export async function pintarKartNoBanco(
+  jogadorId: string,
+  cor: KartCor
+): Promise<
+  | {
+      ok: true;
+      estado: PetGameState;
+      novasConquistas: CodigoConquistaSecreta[];
+      reacao: string;
+    }
+  | { ok: false; error: string; status: number }
+> {
+  const corCfg = KART_CORES_CATALOG.find((c) => c.codigo === cor);
+  if (!corCfg) {
+    return { ok: false, error: "Cor de kart inválida.", status: 400 };
+  }
+
+  const sql = getSql();
+  const updated = (await sql`
+    UPDATE perfil_jogador
+    SET kart_cor = ${cor}, atualizado_em = NOW()
+    WHERE id = ${jogadorId}
+    RETURNING id
+  `) as { id: string }[];
+
+  if (updated.length === 0) {
+    return { ok: false, error: "Bichinho não encontrado.", status: 404 };
+  }
+
+  const check = await verificarEDesbloquearConquistasNoBanco(jogadorId);
+  if (!check.estado) {
+    return { ok: false, error: "Bichinho não encontrado.", status: 404 };
+  }
+
+  return {
+    ok: true,
+    estado: check.estado,
+    novasConquistas: check.novasConquistas,
+    reacao: `🎨 Kart pintado de ${corCfg.nome}! Ficou irado!`,
+  };
+}
+
+export async function melhorarKartNoBanco(
+  jogadorId: string,
+  tipo: KartMelhoriaTipo
+): Promise<
+  | {
+      ok: true;
+      estado: PetGameState;
+      novoNivel: number;
+      novasConquistas: CodigoConquistaSecreta[];
+      reacao: string;
+    }
+  | { ok: false; error: string; status: number }
+> {
+  const estadoAtual = await buscarPetPorJogadorId(jogadorId);
+  if (!estadoAtual) {
+    return { ok: false, error: "Bichinho não encontrado.", status: 404 };
+  }
+
+  const nivelAtual = estadoAtual.perfil.kart_melhorias[tipo] ?? 1;
+  if (nivelAtual >= MAX_NIVEL_KART) {
+    return {
+      ok: false,
+      error: "Essa melhoria já está no nível máximo (Nível 5)!",
+      status: 400,
+    };
+  }
+
+  const preco = getPrecoMelhoriaKart(nivelAtual);
+  const sql = getSql();
+  const cobrou = (await sql`
+    UPDATE perfil_jogador
+    SET moedas = moedas - ${preco}, atualizado_em = NOW()
+    WHERE id = ${jogadorId} AND moedas >= ${preco}
+    RETURNING moedas
+  `) as { moedas: number }[];
+
+  if (cobrou.length === 0) {
+    return {
+      ok: false,
+      error: `Faltam moedinhas! Você precisa de ${preco} moedas.`,
+      status: 400,
+    };
+  }
+
+  const novoNivel = nivelAtual + 1;
+  const novasMelhorias: KartMelhorias = {
+    ...estadoAtual.perfil.kart_melhorias,
+    [tipo]: novoNivel,
+  };
+
+  await sql`
+    UPDATE perfil_jogador
+    SET kart_melhorias = ${JSON.stringify(novasMelhorias)}::jsonb, atualizado_em = NOW()
+    WHERE id = ${jogadorId}
+  `;
+
+  const check = await verificarEDesbloquearConquistasNoBanco(jogadorId);
+  if (!check.estado) {
+    return { ok: false, error: "Bichinho não encontrado.", status: 404 };
+  }
+
+  return {
+    ok: true,
+    estado: check.estado,
+    novoNivel,
+    novasConquistas: check.novasConquistas,
+    reacao: `🔧 Melhoria de ${tipo} subiu para o Nível ${novoNivel}!`,
   };
 }

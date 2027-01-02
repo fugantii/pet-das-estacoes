@@ -92,6 +92,7 @@ export async function POST(request: NextRequest) {
         status: resultado.estado.status,
         missoes: resultado.estado.missoes,
         inventario: resultado.estado.inventario,
+        novasConquistas: resultado.novasConquistas,
         reacao: resultado.reacao,
       });
     }
@@ -124,6 +125,7 @@ export async function POST(request: NextRequest) {
         xpGanho: resultado.xpGanho,
         moedasGanhas: resultado.moedasGanhas,
         subiuNivel: resultado.subiuNivel,
+        novasConquistas: resultado.novasConquistas,
         reacao: resultado.reacao,
       });
     }

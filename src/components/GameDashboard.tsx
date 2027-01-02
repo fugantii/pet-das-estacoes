@@ -39,12 +39,16 @@ import {
   ESTACOES_CONFIG,
   ESTACOES_LISTA,
   getAcessoriosEquipados,
+  getConquistaSecretaPorCodigo,
+  getDataBrasilHoje,
   getMissoesDaEstacao,
   PET_CATALOG,
+  PREMIO_CONQUISTA_MOEDAS,
   xpParaProximoNivel,
   type AcaoPet,
   type CodigoAcessorio,
   type CodigoComida,
+  type CodigoConquistaSecreta,
   type Estacao,
   type MissaoDefinicao,
   type PetGameState,
@@ -55,6 +59,7 @@ import {
   tocarSomAlimentar,
   tocarSomBanho,
   tocarSomBrincar,
+  tocarSomConquistaSecreta,
   tocarSomDormir,
   tocarSomEquipar,
   tocarSomMoeda,
@@ -69,6 +74,11 @@ import { MissionModal } from "./MissionModal";
 import { ShopPanel } from "./ShopPanel";
 import { TrophyRoomPanel } from "./TrophyRoomPanel";
 import { KartRaceModal, type RaceFinishPayload } from "./KartRaceModal";
+import {
+  BauTesouroSvg,
+  DailyChestModal,
+  type DailyChestClaimPayload,
+} from "./DailyChestModal";
 
 interface GameDashboardProps {
   estadoInicial: PetGameState;
@@ -109,7 +119,11 @@ export function GameDashboard({
   const [copiado, setCopiado] = useState(false);
   const [confirmarNovo, setConfirmarNovo] = useState(false);
   const [opcoesAbertas, setOpcoesAbertas] = useState(false);
+  const [bauDiarioAberto, setBauDiarioAberto] = useState(false);
+  const [conquistaBanner, setConquistaBanner] =
+    useState<CodigoConquistaSecreta | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const conquistaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let ativo = true;
@@ -121,10 +135,22 @@ export function GameDashboard({
     return () => {
       ativo = false;
       if (timerRef.current) clearTimeout(timerRef.current);
+      if (conquistaTimerRef.current) clearTimeout(conquistaTimerRef.current);
     };
   }, []);
 
+  function notificarConquistasDesbloqueadas(novas?: CodigoConquistaSecreta[]) {
+    if (!novas || novas.length === 0) return;
+    tocarSomConquistaSecreta();
+    setConquistaBanner(novas[0]);
+    if (conquistaTimerRef.current) clearTimeout(conquistaTimerRef.current);
+    conquistaTimerRef.current = setTimeout(() => {
+      setConquistaBanner(null);
+    }, 4500);
+  }
+
   const { perfil, status, missoes, inventario = [] } = estado;
+  const bauDisponivelHoje = perfil.ultimo_bau_data !== getDataBrasilHoje();
   const acessoriosEquipados = getAcessoriosEquipados(inventario);
   const comidasDisponiveis = COMIDAS_CATALOG.map((c) => {
     const item = inventario.find((i) => i.codigo_item === c.codigo);
@@ -212,6 +238,7 @@ export function GameDashboard({
         if (data.subiuNivel) {
           setTimeout(() => tocarSomSubirNivel(), 250);
         }
+        notificarConquistasDesbloqueadas(data.novasConquistas);
         agendarRetornoIdle(acao === "dormir" ? 3600 : 3000);
       } else {
         setReacao(data.error || "Ops! Tente novamente.");
@@ -245,6 +272,7 @@ export function GameDashboard({
         setReacao(data.reacao);
         setAnimacao("feliz");
         tocarSomEquipar();
+        notificarConquistasDesbloqueadas(data.novasConquistas);
         agendarRetornoIdle(2200);
       }
     } finally {
@@ -393,6 +421,7 @@ export function GameDashboard({
         setReacao(data.reacao);
         setAnimacao(equipar ? "feliz" : "idle");
         tocarSomEquipar();
+        notificarConquistasDesbloqueadas(data.novasConquistas);
         if (equipar) agendarRetornoIdle(2200);
       } else if (data.error) {
         setReacao(data.error);
@@ -435,6 +464,7 @@ export function GameDashboard({
         if (data.subiuNivel) {
           setTimeout(() => tocarSomSubirNivel(), 250);
         }
+        notificarConquistasDesbloqueadas(data.novasConquistas);
         agendarRetornoIdle(3000);
       } else {
         setReacao(data.error || "Não foi possível usar a comidinha.");
@@ -464,6 +494,28 @@ export function GameDashboard({
     >
       {/* Dynamic Outer Weather Particles */}
       <SeasonalAmbientOverlay estacao={perfil.estacao_atual} />
+
+      {/* Secret Achievement Unlocked Top Banner */}
+      {conquistaBanner && (() => {
+        const infoConq = getConquistaSecretaPorCodigo(conquistaBanner);
+        return (
+          <div className="fixed top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-[60] w-[92%] max-w-md animate-bounce">
+            <div className="bg-gradient-to-r from-violet-600 via-fuchsia-600 to-amber-500 text-white rounded-2xl border-2 border-amber-200 shadow-2xl px-4 py-3 flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center text-2xl shrink-0">
+                {infoConq?.emoji ?? "🏆"}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="font-display font-bold text-sm leading-tight">
+                  Conquista Secreta Desbloqueada! +{PREMIO_CONQUISTA_MOEDAS} Moedas
+                </p>
+                <p className="text-xs font-extrabold text-amber-200 truncate">
+                  {infoConq?.titulo ?? "Mistério Resolvido!"}
+                </p>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* FIXED TOP APP HEADER */}
       <div className="shrink-0 relative z-10 w-full max-w-2xl mx-auto px-3 pt-[max(0.5rem,env(safe-area-inset-top))] space-y-2">
@@ -668,6 +720,33 @@ export function GameDashboard({
                   className="w-36 h-36 sm:w-52 sm:h-52"
                 />
               </div>
+
+              {/* Daily Treasure Chest Floating Button */}
+              <button
+                type="button"
+                onClick={() => setBauDiarioAberto(true)}
+                aria-label="Abrir Baú de Presente Diário"
+                title={
+                  bauDisponivelHoje
+                    ? "Baú de Presente Diário disponível!"
+                    : "Ver trilha do Baú Diário"
+                }
+                className={`absolute bottom-2.5 right-2.5 z-20 flex flex-col items-center gap-0.5 rounded-2xl px-2 py-1.5 border-2 transition cursor-pointer ${
+                  bauDisponivelHoje
+                    ? "bg-amber-100/95 border-amber-400 shadow-[0_0_18px_rgba(245,158,11,0.65)] animate-bounce"
+                    : "bg-white/85 hover:bg-white border-white/90 shadow-sm opacity-90"
+                }`}
+              >
+                <div className="w-11 h-9 sm:w-12 sm:h-10">
+                  <BauTesouroSvg
+                    aberto={!bauDisponivelHoje}
+                    brilhando={bauDisponivelHoje}
+                  />
+                </div>
+                <span className="font-display font-bold text-[10px] text-amber-900 leading-none">
+                  {bauDisponivelHoje ? "Baú! ✨" : "Baú ✓"}
+                </span>
+              </button>
             </section>
 
             {/* 4 COLORED STATUS BARS (2x2 compact grid for mobile) */}
@@ -972,6 +1051,7 @@ export function GameDashboard({
             missoes={missoes}
             inventario={inventario}
             recordeCorrida={estado.recordeCorrida}
+            conquistasSecretas={perfil.conquistas_secretas ?? []}
             nomeJogador={perfil.nome_jogador}
             nomePet={perfil.nome_pet}
             estacaoAtual={perfil.estacao_atual}
@@ -1187,6 +1267,32 @@ export function GameDashboard({
         />
       )}
 
+      {/* Daily Treasure Chest Modal */}
+      {bauDiarioAberto && (
+        <DailyChestModal
+          perfil={perfil}
+          onResgatado={(payload: DailyChestClaimPayload) => {
+            setEstado({
+              perfil: payload.perfil,
+              status: payload.status,
+              missoes: payload.missoes,
+              inventario: payload.inventario,
+              recordeCorrida: payload.recordeCorrida ?? estado.recordeCorrida,
+            });
+            setReacao(payload.reacao);
+            setAnimacao("feliz");
+            setGanhoFlutuante({
+              xp: payload.xpGanho,
+              moedas: payload.moedasGanhas,
+              subiuNivel: payload.subiuNivel,
+            });
+            notificarConquistasDesbloqueadas(payload.novasConquistas);
+            agendarRetornoIdle(3800);
+          }}
+          onFechar={() => setBauDiarioAberto(false)}
+        />
+      )}
+
       {/* Kart Race Minigame Modal */}
       {corridaAberta && (
         <KartRaceModal
@@ -1202,6 +1308,13 @@ export function GameDashboard({
           }
           somAtivo={somAtivo}
           onAlternarSom={alternarSom}
+          onPerfilAtualizado={(novoPerfil, novasConquistas) => {
+            setEstado((prev) => ({
+              ...prev,
+              perfil: novoPerfil,
+            }));
+            notificarConquistasDesbloqueadas(novasConquistas);
+          }}
           onCorridaFinalizada={(payload: RaceFinishPayload) => {
             setEstado({
               perfil: payload.perfil,
@@ -1217,6 +1330,7 @@ export function GameDashboard({
               moedas: payload.moedasGanhas,
               subiuNivel: payload.subiuNivel,
             });
+            notificarConquistasDesbloqueadas(payload.novasConquistas);
             agendarRetornoIdle(3800);
           }}
           onFechar={() => setCorridaAberta(false)}

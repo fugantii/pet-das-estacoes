@@ -2,7 +2,9 @@ import { NextRequest } from "next/server";
 import {
   atualizarEstacaoPet,
   buscarPetPorJogadorId,
+  incrementarAlimentacaoNoBanco,
   salvarEstadoPet,
+  verificarEDesbloquearConquistasNoBanco,
 } from "@/lib/db";
 import {
   aplicarAcaoNoEstado,
@@ -57,16 +59,17 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      await atualizarEstacaoPet(id, novaEstacao);
+      const res = await atualizarEstacaoPet(id, novaEstacao);
       const info = ESTACOES_CONFIG[novaEstacao];
       return Response.json({
-        perfil: {
+        perfil: res.estado?.perfil ?? {
           ...estadoAtual.perfil,
           estacao_atual: novaEstacao,
         },
-        status: estadoAtual.status,
-        missoes: estadoAtual.missoes,
-        inventario: estadoAtual.inventario,
+        status: res.estado?.status ?? estadoAtual.status,
+        missoes: res.estado?.missoes ?? estadoAtual.missoes,
+        inventario: res.estado?.inventario ?? estadoAtual.inventario,
+        novasConquistas: res.novasConquistas,
         reacao: `${info.emoji} Agora é ${info.nome}! ${info.frase}`,
         xpGanho: 0,
         moedasGanhas: 0,
@@ -88,11 +91,24 @@ export async function POST(request: NextRequest) {
     const resultado = aplicarAcaoNoEstado(estadoAtual.perfil, statusBase, acao);
     await salvarEstadoPet(resultado.novoPerfil, resultado.novoStatus);
 
+    let perfilFinal = resultado.novoPerfil;
+    let novasConquistas: string[] = [];
+
+    if (acao === "alimentar") {
+      await incrementarAlimentacaoNoBanco(id);
+      const check = await verificarEDesbloquearConquistasNoBanco(id);
+      if (check.estado) {
+        perfilFinal = check.estado.perfil;
+      }
+      novasConquistas = check.novasConquistas;
+    }
+
     return Response.json({
-      perfil: resultado.novoPerfil,
+      perfil: perfilFinal,
       status: resultado.novoStatus,
       missoes: estadoAtual.missoes,
       inventario: estadoAtual.inventario,
+      novasConquistas,
       reacao: resultado.reacao,
       xpGanho: resultado.xpGanho,
       moedasGanhas: resultado.moedasGanhas,

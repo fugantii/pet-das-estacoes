@@ -15,15 +15,24 @@ import {
   Trophy,
   Volume2,
   VolumeX,
+  Wrench,
   X,
   Zap,
 } from "lucide-react";
 import {
   ESTACOES_CONFIG,
+  getKartCorConfig,
+  getPrecoMelhoriaKart,
+  KART_CORES_CATALOG,
+  KART_MELHORIAS_CATALOG,
+  MAX_NIVEL_KART,
   PREMIO_CAMPEONATO_MOEDAS,
   type CodigoAcessorio,
+  type CodigoConquistaSecreta,
   type Estacao,
   type ItemInventario,
+  type KartCor,
+  type KartMelhoriaTipo,
   type PerfilJogador,
   type ProgressoMissoesMapa,
   type RecordeCorrida,
@@ -37,8 +46,10 @@ import {
   tocarSomBandeiradaEtapa,
   tocarSomBatidaCorrida,
   tocarSomChegadaCorrida,
+  tocarSomEquipar,
   tocarSomFanfarraCampeonato,
   tocarSomLargadaCorrida,
+  tocarSomMoeda,
   tocarSomMoedaCorrida,
   tocarSomTurboCorrida,
 } from "@/lib/sound";
@@ -55,6 +66,7 @@ export interface RaceFinishPayload {
   xpGanho: number;
   moedasGanhas: number;
   subiuNivel: boolean;
+  novasConquistas?: CodigoConquistaSecreta[];
   reacao: string;
 }
 
@@ -64,6 +76,10 @@ interface KartRaceModalProps {
   recordeAtual: RecordeCorrida;
   somAtivo: boolean;
   onAlternarSom: () => void;
+  onPerfilAtualizado?: (
+    perfil: PerfilJogador,
+    novasConquistas?: CodigoConquistaSecreta[]
+  ) => void;
   onCorridaFinalizada: (payload: RaceFinishPayload) => void;
   onFechar: () => void;
 }
@@ -237,9 +253,13 @@ export function KartRaceModal({
   recordeAtual,
   somAtivo,
   onAlternarSom,
+  onPerfilAtualizado,
   onCorridaFinalizada,
   onFechar,
 }: KartRaceModalProps) {
+  const [oficinaAberta, setOficinaAberta] = useState(false);
+  const [salvandoOficina, setSalvandoOficina] = useState(false);
+  const [erroOficina, setErroOficina] = useState<string | null>(null);
   const [raceMode, setRaceMode] = useState<RaceMode>("livre");
   const [stageIndex, setStageIndex] = useState<number>(0);
 
@@ -300,6 +320,8 @@ export function KartRaceModal({
     steerVel: 0,
     speed: 32,
     hearts: 3,
+    stageHeartsLost: 0,
+    totalHeartsLost: 0,
     score: 0,
     coins: 0,
     turboCharges: 1,
@@ -324,7 +346,8 @@ export function KartRaceModal({
       finalCoins: number,
       mode: RaceMode,
       campeonatoVencido: boolean,
-      etapaAlcancada: number
+      etapaAlcancada: number,
+      semPerderCoracao = false
     ) => {
       pararMotorCorrida();
       setPhase("salvando");
@@ -348,6 +371,7 @@ export function KartRaceModal({
             modo: mode,
             campeonatoVencido,
             etapaAlcancada,
+            semPerderCoracao,
           }),
         });
         const data = await resp.json();
@@ -487,6 +511,8 @@ export function KartRaceModal({
       g.steerVel = 0;
       g.speed = mode === "campeonato" ? firstStage.baseSpeed : 34;
       g.hearts = 3;
+      g.stageHeartsLost = 0;
+      g.totalHeartsLost = 0;
       g.score = 0;
       g.coins = 0;
       g.turboCharges = 1;
@@ -534,6 +560,7 @@ export function KartRaceModal({
     g.steerVel = 0;
     g.speed = nextStage.baseSpeed;
     g.hearts = Math.min(3, g.hearts + 1);
+    g.stageHeartsLost = 0;
     g.turboCharges = Math.max(1, g.turboCharges);
     g.turboTimer = 0;
     g.invincibleTimer = 0;
@@ -695,9 +722,12 @@ export function KartRaceModal({
 
         // Progressive speed (kid-friendly start, ramps up smoothly; championship scales slightly per stage)
         const stageCfg = CHAMPIONSHIP_STAGES[g.stageIndex] ?? CHAMPIONSHIP_STAGES[0];
-        const baseStartSpeed = g.mode === "campeonato" ? stageCfg.baseSpeed : 34;
+        const bonusMotor = ((perfil.kart_melhorias?.motor ?? 1) - 1) * 1.8;
+        const bonusPneus = ((perfil.kart_melhorias?.pneus ?? 1) - 1) * 0.1;
+        const baseStartSpeed =
+          (g.mode === "campeonato" ? stageCfg.baseSpeed : 34) + bonusMotor * 0.5;
         const baseTargetSpeed = Math.min(
-          g.mode === "campeonato" ? stageCfg.baseSpeed + 26 : 72,
+          (g.mode === "campeonato" ? stageCfg.baseSpeed + 26 : 72) + bonusMotor,
           baseStartSpeed + g.elapsed * 0.6
         );
         const targetSpeed =
@@ -717,7 +747,8 @@ export function KartRaceModal({
 
         // Gentle centrifugal pull on curves (classic Enduro feel, mild for kids)
         const curvePull = trackCurveAt(g.worldZ) * 0.16 * (g.speed / 50);
-        g.steerVel += (steerInput * 2.35 - g.steerVel) * Math.min(1, dt * 11);
+        g.steerVel +=
+          (steerInput * (2.35 + bonusPneus) - g.steerVel) * Math.min(1, dt * 11);
         g.playerX += (g.steerVel - curvePull) * dt;
         g.playerX = Math.max(-0.92, Math.min(0.92, g.playerX));
 
@@ -740,6 +771,26 @@ export function KartRaceModal({
 
           if (g.stageIndex < 3) {
             tocarSomBandeiradaEtapa();
+            if (g.stageHeartsLost === 0) {
+              void fetch("/api/pet/kart", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  id: perfil.id,
+                  acao: "piloto_intocavel",
+                }),
+              })
+                .then((r) => r.json())
+                .then((d) => {
+                  if (d.perfil && onPerfilAtualizado) {
+                    onPerfilAtualizado(
+                      d.perfil,
+                      Array.isArray(d.novasConquistas) ? d.novasConquistas : []
+                    );
+                  }
+                })
+                .catch(() => {});
+            }
             setHud({
               hearts: Math.min(3, g.hearts + 1),
               score: finalScore,
@@ -759,7 +810,8 @@ export function KartRaceModal({
               finalCoins,
               "campeonato",
               true,
-              4
+              4,
+              g.stageHeartsLost === 0 || g.totalHeartsLost === 0
             );
           }
           return;
@@ -883,8 +935,10 @@ export function KartRaceModal({
                 ent.collected = true;
                 g.score += 50;
                 if (g.turboTimer <= 0.2) {
-                  g.turboTimer = 3.2;
-                  g.invincibleTimer = Math.max(g.invincibleTimer, 3.2);
+                  const bonusTurbo =
+                    ((perfil.kart_melhorias?.turbo ?? 1) - 1) * 0.35;
+                  g.turboTimer = 3.2 + bonusTurbo;
+                  g.invincibleTimer = Math.max(g.invincibleTimer, 3.2 + bonusTurbo);
                   g.popup = {
                     text: "⭐ TURBO ESTRELA!",
                     color: "#facc15",
@@ -903,6 +957,8 @@ export function KartRaceModal({
               } else if (g.invincibleTimer <= 0 && g.turboTimer <= 0) {
                 ent.collected = true;
                 g.hearts -= 1;
+                g.stageHeartsLost += 1;
+                g.totalHeartsLost += 1;
                 g.spinTimer = 0.85;
                 g.invincibleTimer = 2.0;
                 g.speed = 14;
@@ -1004,7 +1060,8 @@ export function KartRaceModal({
         perfil.tipo_pet,
         acessoriosEquipados,
         g,
-        now / 1000
+        now / 1000,
+        perfil.kart_cor
       );
 
       rafRef.current = requestAnimationFrame(loop);
@@ -1016,7 +1073,71 @@ export function KartRaceModal({
         cancelAnimationFrame(rafRef.current);
       }
     };
-  }, [acessoriosEquipados, estacaoAtiva, finalizarCorrida, perfil.tipo_pet, phase]);
+  }, [
+    acessoriosEquipados,
+    estacaoAtiva,
+    finalizarCorrida,
+    onPerfilAtualizado,
+    perfil.id,
+    perfil.kart_cor,
+    perfil.kart_melhorias,
+    perfil.tipo_pet,
+    phase,
+  ]);
+
+  async function pintarKart(cor: KartCor) {
+    if (salvandoOficina || perfil.kart_cor === cor) return;
+    setSalvandoOficina(true);
+    setErroOficina(null);
+    try {
+      const resp = await fetch("/api/pet/kart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: perfil.id, acao: "pintar", cor }),
+      });
+      const data = await resp.json();
+      if (resp.ok && data.perfil) {
+        tocarSomEquipar();
+        onPerfilAtualizado?.(
+          data.perfil,
+          Array.isArray(data.novasConquistas) ? data.novasConquistas : []
+        );
+      } else {
+        setErroOficina(data.error || "Não foi possível pintar o kart.");
+      }
+    } catch {
+      setErroOficina("Sem conexão agora.");
+    } finally {
+      setSalvandoOficina(false);
+    }
+  }
+
+  async function melhorarKart(tipo: KartMelhoriaTipo) {
+    if (salvandoOficina) return;
+    setSalvandoOficina(true);
+    setErroOficina(null);
+    try {
+      const resp = await fetch("/api/pet/kart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: perfil.id, acao: "melhorar", tipo }),
+      });
+      const data = await resp.json();
+      if (resp.ok && data.perfil) {
+        tocarSomMoeda();
+        onPerfilAtualizado?.(
+          data.perfil,
+          Array.isArray(data.novasConquistas) ? data.novasConquistas : []
+        );
+      } else {
+        setErroOficina(data.error || "Não foi possível melhorar o kart.");
+      }
+    } catch {
+      setErroOficina("Sem conexão agora.");
+    } finally {
+      setSalvandoOficina(false);
+    }
+  }
 
   // Touch drag steering directly on canvas
   function handleCanvasPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -1238,6 +1359,125 @@ export function KartRaceModal({
                   <Play className="w-6 h-6 fill-white shrink-0" />
                 </button>
               </div>
+
+              {/* Oficina de Kart Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  setErroOficina(null);
+                  setOficinaAberta((prev) => !prev);
+                }}
+                className="w-full bg-gradient-to-r from-indigo-500 to-violet-500 hover:from-indigo-600 hover:to-violet-600 text-white rounded-2xl border-b-4 border-indigo-700 active:border-b-0 active:translate-y-0.5 px-4 py-2.5 shadow-md flex items-center justify-between gap-2 cursor-pointer transition"
+              >
+                <span className="flex items-center gap-2 font-display font-bold text-sm">
+                  <Wrench className="w-4 h-4" />
+                  <span>Oficina de Kart (Pintura & Melhorias)</span>
+                </span>
+                <span className="text-xs font-extrabold bg-white/25 px-2.5 py-0.5 rounded-full">
+                  {oficinaAberta ? "Fechar" : "Abrir 🔧"}
+                </span>
+              </button>
+
+              {oficinaAberta && (
+                <div className="rounded-2xl bg-slate-50 border-2 border-indigo-200 p-3 space-y-3 text-left">
+                  <div className="flex items-center justify-between">
+                    <span className="font-display font-bold text-sm text-indigo-950">
+                      🎨 Pintura do Kart
+                    </span>
+                    <span className="text-xs font-extrabold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">
+                      🪙 {perfil.moedas} moedas
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {KART_CORES_CATALOG.map((c) => {
+                      const ativa = perfil.kart_cor === c.codigo;
+                      return (
+                        <button
+                          key={c.codigo}
+                          type="button"
+                          disabled={salvandoOficina}
+                          onClick={() => void pintarKart(c.codigo)}
+                          className={`rounded-xl px-2 py-1.5 border-2 flex items-center gap-1.5 text-[11px] font-extrabold transition cursor-pointer ${
+                            ativa
+                              ? "bg-white border-indigo-500 text-indigo-900 shadow-xs"
+                              : "bg-white/70 border-slate-200 text-slate-600 hover:bg-white"
+                          }`}
+                        >
+                          <span
+                            className="w-3.5 h-3.5 rounded-full shrink-0 border"
+                            style={{
+                              backgroundColor: c.primaria,
+                              borderColor: c.borda,
+                            }}
+                          />
+                          <span className="truncate">{c.nome.split(" ")[0]}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="space-y-2 pt-1 border-t border-slate-200">
+                    <p className="font-display font-bold text-sm text-indigo-950">
+                      🔧 Melhorias (Nível 1 a 5)
+                    </p>
+                    {KART_MELHORIAS_CATALOG.map((item) => {
+                      const nivelAtual = perfil.kart_melhorias?.[item.tipo] ?? 1;
+                      const noMaximo = nivelAtual >= MAX_NIVEL_KART;
+                      const preco = getPrecoMelhoriaKart(nivelAtual);
+                      return (
+                        <div
+                          key={item.tipo}
+                          className="bg-white rounded-xl border border-slate-200 p-2 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="font-display font-bold text-xs text-slate-800 flex items-center gap-1">
+                              <span>{item.emoji}</span>
+                              <span>{item.nome}</span>
+                              <span className="text-[10px] bg-indigo-100 text-indigo-700 px-1.5 py-0.2 rounded-full font-extrabold">
+                                Nv {nivelAtual}/{MAX_NIVEL_KART}
+                              </span>
+                            </p>
+                            <div className="flex gap-1 mt-1">
+                              {[1, 2, 3, 4, 5].map((n) => (
+                                <span
+                                  key={n}
+                                  className={`h-1.5 flex-1 rounded-full ${
+                                    n <= nivelAtual
+                                      ? "bg-indigo-500"
+                                      : "bg-slate-200"
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                          </div>
+
+                          {noMaximo ? (
+                            <span className="text-[11px] font-extrabold bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded-xl shrink-0">
+                              MÁX ⭐
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={salvandoOficina || perfil.moedas < preco}
+                              onClick={() => void melhorarKart(item.tipo)}
+                              className="bg-amber-400 hover:bg-amber-500 disabled:opacity-50 text-amber-950 font-display font-bold text-xs px-2.5 py-1.5 rounded-xl border-b-2 border-amber-600 shrink-0 cursor-pointer"
+                            >
+                              +{preco} 🪙
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {erroOficina && (
+                    <p className="text-xs font-bold text-rose-600 text-center">
+                      {erroOficina}
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-2 text-left bg-sky-50 border-2 border-sky-100 rounded-2xl p-2.5 text-[11px] sm:text-xs font-bold text-slate-700">
                 <div>
@@ -1667,7 +1907,8 @@ function drawRaceFrame(
     particles: AmbientParticle[];
     popup: FloatingPopup | null;
   },
-  timeSec: number
+  timeSec: number,
+  kartCor: KartCor = "vermelho"
 ) {
   const theme = SEASON_THEMES[estacao];
   const horizonY = h * 0.35;
@@ -1837,7 +2078,8 @@ function drawRaceFrame(
     g.turboTimer > 0,
     g.invincibleTimer > 0,
     g.spinTimer,
-    timeSec
+    timeSec,
+    kartCor
   );
 
   // 7. Ambient seasonal particles (petals, leaves, snow)
@@ -2158,7 +2400,8 @@ function drawPlayerPetKart(
   turboAtivo: boolean,
   invencivel: boolean,
   spinTimer: number,
-  timeSec: number
+  timeSec: number,
+  kartCor: KartCor = "vermelho"
 ) {
   ctx.save();
   ctx.translate(x, y);
@@ -2213,8 +2456,9 @@ function drawPlayerPetKart(
   ctx.fill();
 
   // Kart chassis
-  ctx.fillStyle = "#ef4444";
-  ctx.strokeStyle = "#991b1b";
+  const corCfg = getKartCorConfig(kartCor);
+  ctx.fillStyle = corCfg.primaria;
+  ctx.strokeStyle = corCfg.borda;
   ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.roundRect(-34, -14, 68, 30, 12);

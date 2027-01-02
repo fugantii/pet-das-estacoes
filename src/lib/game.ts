@@ -37,6 +37,52 @@ export interface ProgressoEstacao {
 
 export type ProgressoMissoesMapa = Record<Estacao, ProgressoEstacao>;
 
+export type CodigoConquistaSecreta =
+  | "viajante_tempo"
+  | "chef_carinhoso"
+  | "piloto_intocavel"
+  | "cheio_de_estilo"
+  | "fiel_companheiro"
+  | "mecanico_mestre";
+
+export interface ConquistaSecretaDefinicao {
+  codigo: CodigoConquistaSecreta;
+  titulo: string;
+  dica: string;
+  emoji: string;
+  corBadge: string;
+}
+
+export interface BauDiarioPremio {
+  dia: number;
+  moedas: number;
+  xp: number;
+  alegriaMax: boolean;
+  titulo: string;
+  descricao: string;
+}
+
+export type KartCor =
+  | "vermelho"
+  | "azul"
+  | "verde"
+  | "amarelo"
+  | "roxo"
+  | "rosa";
+
+export type KartMelhoriaTipo = "motor" | "pneus" | "turbo";
+
+export interface KartMelhorias {
+  motor: number;
+  pneus: number;
+  turbo: number;
+}
+
+export interface EstacoesVisitadasDia {
+  data: string;
+  estacoes: Estacao[];
+}
+
 export interface PerfilJogador {
   id: string;
   nome_jogador: string;
@@ -46,6 +92,13 @@ export interface PerfilJogador {
   xp: number;
   moedas: number;
   estacao_atual: Estacao;
+  ultimo_bau_data: string | null;
+  dias_seguidos: number;
+  conquistas_secretas: CodigoConquistaSecreta[];
+  total_alimentacoes: number;
+  estacoes_visitadas_dia: EstacoesVisitadasDia;
+  kart_cor: KartCor;
+  kart_melhorias: KartMelhorias;
 }
 
 export interface StatusPet {
@@ -736,4 +789,228 @@ export function aplicarRecompensaNoPerfil(
     bonusMoedasNivel,
     subiuNivel,
   };
+}
+
+// ==========================================
+// BAÚ DE PRESENTE DIÁRIO & CONQUISTAS SECRETAS
+// ==========================================
+
+export function getDataBrasilHoje(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+export function getDataBrasilOntem(date: Date = new Date()): string {
+  const hojeStr = getDataBrasilHoje(date);
+  const [y, m, d] = hojeStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d - 1));
+  return dt.toISOString().slice(0, 10);
+}
+
+export const BAU_DIARIO_PREMIOS: BauDiarioPremio[] = [
+  {
+    dia: 1,
+    moedas: 20,
+    xp: 0,
+    alegriaMax: false,
+    titulo: "Dia 1",
+    descricao: "+20 Moedas",
+  },
+  {
+    dia: 2,
+    moedas: 30,
+    xp: 0,
+    alegriaMax: false,
+    titulo: "Dia 2",
+    descricao: "+30 Moedas",
+  },
+  {
+    dia: 3,
+    moedas: 40,
+    xp: 25,
+    alegriaMax: false,
+    titulo: "Dia 3",
+    descricao: "+40 Moedas + XP extra",
+  },
+  {
+    dia: 4,
+    moedas: 50,
+    xp: 0,
+    alegriaMax: false,
+    titulo: "Dia 4",
+    descricao: "+50 Moedas",
+  },
+  {
+    dia: 5,
+    moedas: 60,
+    xp: 40,
+    alegriaMax: false,
+    titulo: "Dia 5",
+    descricao: "+60 Moedas + XP extra",
+  },
+  {
+    dia: 6,
+    moedas: 80,
+    xp: 0,
+    alegriaMax: false,
+    titulo: "Dia 6",
+    descricao: "+80 Moedas",
+  },
+  {
+    dia: 7,
+    moedas: 150,
+    xp: 0,
+    alegriaMax: true,
+    titulo: "Super Baú Dourado",
+    descricao: "+150 Moedas + Alegria no máximo!",
+  },
+];
+
+export const PREMIO_CONQUISTA_MOEDAS = 40;
+
+export const CONQUISTAS_SECRETAS_CATALOG: ConquistaSecretaDefinicao[] = [
+  {
+    codigo: "viajante_tempo",
+    titulo: "Viajante do Tempo",
+    dica: "Visite todas as 4 estações no mesmo dia",
+    emoji: "🧭",
+    corBadge: "from-sky-100 to-emerald-100 border-sky-300",
+  },
+  {
+    codigo: "chef_carinhoso",
+    titulo: "Chef Carinhoso",
+    dica: "Alimente seu bichinho 10 vezes no total",
+    emoji: "👨‍🍳",
+    corBadge: "from-orange-100 to-amber-100 border-orange-300",
+  },
+  {
+    codigo: "piloto_intocavel",
+    titulo: "Piloto Intocável",
+    dica: "Termine uma corrida sem perder nenhum coração",
+    emoji: "🛡️",
+    corBadge: "from-rose-100 to-pink-100 border-rose-300",
+  },
+  {
+    codigo: "cheio_de_estilo",
+    titulo: "Cheio de Estilo",
+    dica: "Equipe um acessório no pet e pinte o kart de outra cor",
+    emoji: "😎",
+    corBadge: "from-violet-100 to-fuchsia-100 border-violet-300",
+  },
+  {
+    codigo: "fiel_companheiro",
+    titulo: "Fiel Companheiro",
+    dica: "Abra o Baú Diário por 3 dias seguidos",
+    emoji: "💎",
+    corBadge: "from-amber-100 to-yellow-100 border-amber-300",
+  },
+  {
+    codigo: "mecanico_mestre",
+    titulo: "Mecânico Mestre",
+    dica: "Leve qualquer melhoria da Oficina de Kart até o nível 5",
+    emoji: "🔧",
+    corBadge: "from-indigo-100 to-cyan-100 border-indigo-300",
+  },
+];
+
+export function getConquistaSecretaPorCodigo(
+  codigo: CodigoConquistaSecreta
+): ConquistaSecretaDefinicao | undefined {
+  return CONQUISTAS_SECRETAS_CATALOG.find((c) => c.codigo === codigo);
+}
+
+// ==========================================
+// OFICINA DE KART (CORES & MELHORIAS)
+// ==========================================
+
+export const MAX_NIVEL_KART = 5;
+
+export const KART_CORES_CATALOG: {
+  codigo: KartCor;
+  nome: string;
+  primaria: string;
+  borda: string;
+}[] = [
+  {
+    codigo: "vermelho",
+    nome: "Vermelho Clássico",
+    primaria: "#ef4444",
+    borda: "#991b1b",
+  },
+  {
+    codigo: "azul",
+    nome: "Azul Turbo",
+    primaria: "#3b82f6",
+    borda: "#1d4ed8",
+  },
+  {
+    codigo: "verde",
+    nome: "Verde Esmeralda",
+    primaria: "#10b981",
+    borda: "#047857",
+  },
+  {
+    codigo: "amarelo",
+    nome: "Amarelo Ouro",
+    primaria: "#f59e0b",
+    borda: "#b45309",
+  },
+  {
+    codigo: "roxo",
+    nome: "Roxo Mágico",
+    primaria: "#8b5cf6",
+    borda: "#5b21b6",
+  },
+  {
+    codigo: "rosa",
+    nome: "Rosa Estelar",
+    primaria: "#ec4899",
+    borda: "#be185d",
+  },
+];
+
+export function getKartCorConfig(cor?: string) {
+  return (
+    KART_CORES_CATALOG.find((c) => c.codigo === cor) ?? KART_CORES_CATALOG[0]
+  );
+}
+
+export const KART_MELHORIAS_CATALOG: {
+  tipo: KartMelhoriaTipo;
+  nome: string;
+  emoji: string;
+  descricao: string;
+}[] = [
+  {
+    tipo: "motor",
+    nome: "Motor Turbinado",
+    emoji: "🚀",
+    descricao: "Aumenta a velocidade máxima do kart!",
+  },
+  {
+    tipo: "pneus",
+    nome: "Pneus Aderentes",
+    emoji: "🛞",
+    descricao: "Deixa as curvas mais rápidas e suaves!",
+  },
+  {
+    tipo: "turbo",
+    nome: "Tanque de Turbo",
+    emoji: "⚡",
+    descricao: "Faz o Turbo Estrela durar ainda mais!",
+  },
+];
+
+export function getPrecoMelhoriaKart(nivelAtual: number): number {
+  const precos: Record<number, number> = {
+    1: 20,
+    2: 35,
+    3: 55,
+    4: 80,
+  };
+  return precos[nivelAtual] ?? 80;
 }

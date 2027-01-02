@@ -548,3 +548,81 @@ export function tocarSomFanfarraCampeonato(): void {
     });
   }
 }
+
+/** Som mágico de tesouro abrindo para o Baú Diário */
+export function tocarSomBauTesouro(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  // Sparkle opening creak + shimmering ascending harp arpeggio
+  playTone(ctx, {
+    freq: 293.66,
+    endFreq: 440,
+    type: "triangle",
+    startOffset: 0,
+    duration: 0.14,
+    volume: 0.14,
+  });
+
+  const brilho = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51, 1567.98];
+  brilho.forEach((freq, idx) => {
+    playTone(ctx, {
+      freq,
+      type: "sine",
+      startOffset: 0.12 + idx * 0.065,
+      duration: 0.24,
+      volume: 0.15,
+    });
+    playTone(ctx, {
+      freq: freq * 2,
+      type: "triangle",
+      startOffset: 0.14 + idx * 0.065,
+      duration: 0.16,
+      volume: 0.05,
+    });
+  });
+
+  // Warm golden chord at the end
+  for (const freq of [1046.5, 1318.51, 1567.98]) {
+    playTone(ctx, {
+      freq,
+      type: "sine",
+      startOffset: 0.58,
+      duration: 0.45,
+      volume: 0.08,
+    });
+  }
+}
+
+/** Som especial de conquista secreta desbloqueada */
+export function tocarSomConquistaSecreta(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const notas = [
+    { freq: 587.33, offset: 0.0, dur: 0.1 }, // D5
+    { freq: 739.99, offset: 0.09, dur: 0.1 }, // F#5
+    { freq: 880.0, offset: 0.18, dur: 0.1 }, // A5
+    { freq: 1174.66, offset: 0.28, dur: 0.36 }, // D6
+    { freq: 1479.98, offset: 0.34, dur: 0.34 }, // F#6
+  ];
+
+  for (const n of notas) {
+    playTone(ctx, {
+      freq: n.freq,
+      type: "triangle",
+      startOffset: n.offset,
+      duration: n.dur,
+      volume: 0.16,
+    });
+    playTone(ctx, {
+      freq: n.freq * 2,
+      type: "sine",
+      startOffset: n.offset,
+      duration: n.dur * 0.7,
+      volume: 0.05,
+    });
+  }
+}

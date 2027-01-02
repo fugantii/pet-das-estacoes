@@ -16,6 +16,7 @@ export async function POST(request: NextRequest) {
       modo?: unknown;
       campeonatoVencido?: unknown;
       etapaAlcancada?: unknown;
+      semPerderCoracao?: unknown;
     };
 
     const id = typeof body.id === "string" ? body.id.trim() : "";
@@ -48,6 +49,7 @@ export async function POST(request: NextRequest) {
 
     const modo = body.modo === "campeonato" ? "campeonato" : "livre";
     const campeonatoVencido = body.campeonatoVencido === true;
+    const semPerderCoracao = body.semPerderCoracao === true;
     const etapaAlcancada =
       typeof body.etapaAlcancada === "number" && Number.isFinite(body.etapaAlcancada)
         ? Math.max(1, Math.min(4, Math.round(body.etapaAlcancada)))
@@ -62,6 +64,7 @@ export async function POST(request: NextRequest) {
       modo,
       campeonatoVencido,
       etapaAlcancada,
+      semPerderCoracao,
     });
 
     if (!resultado.ok) {
@@ -81,6 +84,7 @@ export async function POST(request: NextRequest) {
       xpGanho: resultado.xpGanho,
       moedasGanhas: resultado.moedasGanhas,
       subiuNivel: resultado.subiuNivel,
+      novasConquistas: resultado.novasConquistas,
       reacao: resultado.reacao,
     });
   } catch (error) {
