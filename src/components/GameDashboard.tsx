@@ -74,6 +74,7 @@ import { MissionModal } from "./MissionModal";
 import { ShopPanel } from "./ShopPanel";
 import { TrophyRoomPanel } from "./TrophyRoomPanel";
 import { KartRaceModal, type RaceFinishPayload } from "./KartRaceModal";
+import { RiverRaidModal, type RiverRaidFinishPayload } from "./RiverRaidModal";
 import {
   BauTesouroSvg,
   DailyChestModal,
@@ -105,6 +106,7 @@ export function GameDashboard({
     null
   );
   const [corridaAberta, setCorridaAberta] = useState(false);
+  const [vooAberto, setVooAberto] = useState(false);
   const [animacao, setAnimacao] = useState<PetAnimacao>("idle");
   const [reacao, setReacao] = useState<string>(
     `Oi, ${estadoInicial.perfil.nome_jogador}! Vamos brincar hoje?`
@@ -852,6 +854,31 @@ export function GameDashboard({
               </span>
             </button>
 
+            {/* Highlight River Raid "Voo das Estações" Button */}
+            <button
+              type="button"
+              disabled={ocupado}
+              onClick={() => setVooAberto(true)}
+              className="shrink-0 w-full bg-gradient-to-r from-sky-500 via-cyan-500 to-teal-500 hover:from-sky-600 hover:via-cyan-600 hover:to-teal-600 text-white rounded-2xl border-b-4 border-sky-700 active:border-b-0 active:translate-y-0.5 px-4 py-2.5 shadow-md flex items-center justify-between gap-3 cursor-pointer transition"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="text-2xl shrink-0">✈️</span>
+                <div className="text-left min-w-0">
+                  <p className="font-display font-bold text-sm sm:text-base leading-tight">
+                    Voo das Estações!
+                  </p>
+                  <p className="text-[11px] font-bold text-white/90 truncate">
+                    Rio de {estacaoInfo.nome} • Desvie, abasteça e atire!
+                  </p>
+                </div>
+              </div>
+              <span className="shrink-0 bg-white/25 backdrop-blur-xs text-white font-display font-bold text-xs px-3 py-1.5 rounded-xl border border-white/30">
+                {perfil.recorde_river_raid > 0
+                  ? `🏆 ${perfil.recorde_river_raid} pts`
+                  : "Voar ▶"}
+              </span>
+            </button>
+
             {/* Quick Backpack Special Foods Strip */}
             {comidasDisponiveis.length > 0 && (
               <section className="shrink-0 bg-white/90 backdrop-blur-md rounded-2xl border-2 border-white shadow-[0_6px_18px_rgba(15,23,42,0.05)] p-3">
@@ -1334,6 +1361,34 @@ export function GameDashboard({
             agendarRetornoIdle(3800);
           }}
           onFechar={() => setCorridaAberta(false)}
+        />
+      )}
+
+      {/* River Raid "Voo das Estações" Minigame Modal */}
+      {vooAberto && (
+        <RiverRaidModal
+          perfil={perfil}
+          somAtivo={somAtivo}
+          onAlternarSom={alternarSom}
+          onVooFinalizado={(payload: RiverRaidFinishPayload) => {
+            setEstado({
+              perfil: payload.perfil,
+              status: payload.status,
+              missoes: payload.missoes,
+              inventario: payload.inventario,
+              recordeCorrida: payload.recordeCorrida,
+            });
+            setReacao(payload.reacao);
+            setAnimacao("feliz");
+            setGanhoFlutuante({
+              xp: payload.xpGanho,
+              moedas: payload.moedasGanhas,
+              subiuNivel: payload.subiuNivel,
+            });
+            notificarConquistasDesbloqueadas(payload.novasConquistas);
+            agendarRetornoIdle(3800);
+          }}
+          onFechar={() => setVooAberto(false)}
         />
       )}
     </main>

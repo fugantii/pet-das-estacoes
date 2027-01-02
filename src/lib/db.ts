@@ -67,6 +67,7 @@ interface JoinedPetRow {
   estacoes_visitadas_dia: unknown;
   kart_cor: string | null;
   kart_melhorias: unknown;
+  recorde_river_raid: number | null;
   fome: number;
   energia: number;
   alegria: number;
@@ -154,6 +155,7 @@ function mapRowToState(
       ),
       kart_cor: kartCor,
       kart_melhorias: normalizarKartMelhorias(row.kart_melhorias),
+      recorde_river_raid: Number(row.recorde_river_raid) || 0,
     },
     status: {
       fome: Number(row.fome),
@@ -324,6 +326,7 @@ export async function buscarPetPorJogadorId(
         p.estacoes_visitadas_dia,
         p.kart_cor,
         p.kart_melhorias,
+        p.recorde_river_raid,
         s.fome,
         s.energia,
         s.alegria,
@@ -405,6 +408,7 @@ export async function criarNovoPet(params: {
     | "estacoes_visitadas_dia"
     | "kart_cor"
     | "kart_melhorias"
+    | "recorde_river_raid"
   >[];
 
   const perfil = perfis[0];
@@ -467,6 +471,7 @@ export async function criarNovoPet(params: {
       estacoes_visitadas_dia: estacoesDiaInicial,
       kart_cor: "vermelho",
       kart_melhorias: melhoriasInicial,
+      recorde_river_raid: 0,
     },
     status: {
       fome: Number(status.fome),
@@ -1614,5 +1619,107 @@ export async function melhorarKartNoBanco(
     novoNivel,
     novasConquistas: check.novasConquistas,
     reacao: `🔧 Melhoria de ${tipo} subiu para o Nível ${novoNivel}!`,
+  };
+}
+
+export async function salvarResultadoRiverRaidNoBanco(params: {
+  jogadorId: string;
+  pontuacao: number;
+  faseAlcancada: number;
+  pontesDestruidas: number;
+  alvosAcertados: number;
+  estacao: Estacao;
+}): Promise<
+  | {
+      ok: true;
+      estado: PetGameState;
+      novoRecorde: boolean;
+      recordeAtual: number;
+      xpGanho: number;
+      moedasGanhas: number;
+      subiuNivel: boolean;
+      novasConquistas: CodigoConquistaSecreta[];
+      reacao: string;
+    }
+  | { ok: false; error: string; status: number }
+> {
+  const { jogadorId, pontuacao, faseAlcancada, pontesDestruidas, estacao } =
+    params;
+  const estadoAtual = await buscarPetPorJogadorId(jogadorId);
+  if (!estadoAtual) {
+    return { ok: false, error: "Bichinho não encontrado.", status: 404 };
+  }
+
+  const recordeAnterior = Number(estadoAtual.perfil.recorde_river_raid) || 0;
+  const novoRecorde = pontuacao > recordeAnterior && pontuacao > 0;
+  const recordeAtual = novoRecorde ? pontuacao : recordeAnterior;
+
+  const sql = getSql();
+  if (novoRecorde) {
+    await sql`
+      UPDATE perfil_jogador
+      SET recorde_river_raid = ${recordeAtual}, atualizado_em = NOW()
+      WHERE id = ${jogadorId}
+    `;
+  }
+
+  const moedasBase = Math.max(
+    5,
+    Math.min(120, Math.floor(pontuacao / 25) + pontesDestruidas * 10)
+  );
+  const xpGanho = Math.max(
+    10,
+    Math.min(120, 10 + Math.floor(pontuacao / 20) + pontesDestruidas * 8)
+  );
+
+  const decaimento = calcularDecaimento(estadoAtual.status);
+  const statusBase = decaimento.mudou ? decaimento.status : estadoAtual.status;
+
+  const novoStatus: StatusPet = {
+    fome: clampStatus(statusBase.fome - 3),
+    energia: clampStatus(statusBase.energia - 5),
+    alegria: clampStatus(statusBase.alegria + 14),
+    higiene: clampStatus(statusBase.higiene - 2),
+    ultima_atualizacao: new Date().toISOString(),
+  };
+
+  const perfilComRecorde: PerfilJogador = {
+    ...estadoAtual.perfil,
+    recorde_river_raid: recordeAtual,
+  };
+
+  const recompensa = aplicarRecompensaNoPerfil(
+    perfilComRecorde,
+    xpGanho,
+    moedasBase
+  );
+
+  await salvarEstadoPet(recompensa.novoPerfil, novoStatus);
+  const check = await verificarEDesbloquearConquistasNoBanco(jogadorId);
+
+  const estNome = ESTACOES_CONFIG[estacao]?.nome ?? "Estações";
+  let reacao = `✈️ Que voo incrível sobre o rio de ${estNome}! ${estadoAtual.perfil.nome_pet} fez ${pontuacao} pts e ganhou +${recompensa.totalMoedasGanhas} 🪙 e +${xpGanho} XP!`;
+  if (novoRecorde) {
+    reacao = `🏆 NOVO RECORDE no Voo das Estações! ${estadoAtual.perfil.nome_pet} voou até a Fase ${faseAlcancada} com ${pontuacao} pts (+${recompensa.totalMoedasGanhas} 🪙 e +${xpGanho} XP)!`;
+  } else if (recompensa.subiuNivel) {
+    reacao = `🎉 UAU! Depois do voo, ${estadoAtual.perfil.nome_pet} subiu para o Nível ${recompensa.novoPerfil.nivel}!`;
+  }
+
+  return {
+    ok: true,
+    estado: check.estado ?? {
+      perfil: recompensa.novoPerfil,
+      status: novoStatus,
+      missoes: estadoAtual.missoes,
+      inventario: estadoAtual.inventario,
+      recordeCorrida: estadoAtual.recordeCorrida,
+    },
+    novoRecorde,
+    recordeAtual,
+    xpGanho,
+    moedasGanhas: recompensa.totalMoedasGanhas,
+    subiuNivel: recompensa.subiuNivel,
+    novasConquistas: check.novasConquistas,
+    reacao,
   };
 }

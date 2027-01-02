@@ -626,3 +626,155 @@ export function tocarSomConquistaSecreta(): void {
     });
   }
 }
+
+// ==========================================
+// EFEITOS SONOROS DO VOO DAS ESTAÇÕES (RIVER RAID)
+// ==========================================
+
+/** Som retrô suave de tiro de estrelinha */
+export function tocarSomTiroEstrelinha(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  playTone(ctx, {
+    freq: 920,
+    endFreq: 420,
+    type: "triangle",
+    startOffset: 0,
+    duration: 0.09,
+    volume: 0.1,
+  });
+  playTone(ctx, {
+    freq: 1240,
+    endFreq: 680,
+    type: "sine",
+    startOffset: 0.01,
+    duration: 0.07,
+    volume: 0.06,
+  });
+}
+
+/** Som alegre ao abastecer combustível no tanque GÁS */
+export function tocarSomCombustivel(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  playTone(ctx, {
+    freq: 440,
+    endFreq: 660,
+    type: "sine",
+    startOffset: 0,
+    duration: 0.1,
+    volume: 0.13,
+  });
+  playTone(ctx, {
+    freq: 660,
+    endFreq: 990,
+    type: "triangle",
+    startOffset: 0.08,
+    duration: 0.14,
+    volume: 0.14,
+  });
+}
+
+/** Som retrô de ponte destruída e passagem de fase */
+export function tocarSomPonteDestruida(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  // Gentle retro boom + cheerful phase-clear chime
+  playTone(ctx, {
+    freq: 210,
+    endFreq: 65,
+    type: "sawtooth",
+    startOffset: 0,
+    duration: 0.24,
+    volume: 0.11,
+  });
+  playTone(ctx, {
+    freq: 523.25,
+    type: "triangle",
+    startOffset: 0.14,
+    duration: 0.11,
+    volume: 0.14,
+  });
+  playTone(ctx, {
+    freq: 659.25,
+    type: "triangle",
+    startOffset: 0.23,
+    duration: 0.11,
+    volume: 0.14,
+  });
+  playTone(ctx, {
+    freq: 1046.5,
+    type: "triangle",
+    startOffset: 0.32,
+    duration: 0.24,
+    volume: 0.16,
+  });
+}
+
+/** Alerta sonoro suave de combustível baixo */
+export function tocarSomAlertaCombustivel(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  playTone(ctx, {
+    freq: 620,
+    type: "sine",
+    startOffset: 0,
+    duration: 0.09,
+    volume: 0.09,
+  });
+  playTone(ctx, {
+    freq: 490,
+    type: "sine",
+    startOffset: 0.11,
+    duration: 0.1,
+    volume: 0.08,
+  });
+}
+
+/** Som fofo ao acertar balão, nuvem ou barquinho */
+export function tocarSomAlvoAcertado(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  playTone(ctx, {
+    freq: 520,
+    endFreq: 860,
+    type: "triangle",
+    startOffset: 0,
+    duration: 0.1,
+    volume: 0.12,
+  });
+}
+
+/** Som suave ao perder um coração no voo */
+export function tocarSomPerderCoracao(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  playTone(ctx, {
+    freq: 330,
+    endFreq: 130,
+    type: "triangle",
+    startOffset: 0,
+    duration: 0.22,
+    volume: 0.14,
+  });
+  playTone(ctx, {
+    freq: 220,
+    endFreq: 95,
+    type: "sine",
+    startOffset: 0.1,
+    duration: 0.24,
+    volume: 0.12,
+  });
+}

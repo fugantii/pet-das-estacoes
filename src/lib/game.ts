@@ -99,6 +99,7 @@ export interface PerfilJogador {
   estacoes_visitadas_dia: EstacoesVisitadasDia;
   kart_cor: KartCor;
   kart_melhorias: KartMelhorias;
+  recorde_river_raid: number;
 }
 
 export interface StatusPet {
