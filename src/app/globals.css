@@ -181,6 +181,44 @@ button:not(:disabled):active {
   }
 }
 
+@keyframes egg-wobble {
+  0%, 100% {
+    transform: rotate(0deg) translateY(0px);
+  }
+  20% {
+    transform: rotate(-7deg) translateY(-3px);
+  }
+  40% {
+    transform: rotate(6deg) translateY(-2px);
+  }
+  60% {
+    transform: rotate(-4deg) translateY(0px);
+  }
+  80% {
+    transform: rotate(3deg) translateY(0px);
+  }
+}
+
+.animate-egg-wobble {
+  transform-origin: 110px 190px;
+  animation: egg-wobble 2.2s ease-in-out infinite;
+}
+
+@keyframes evolution-glow {
+  0%, 100% {
+    filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.7));
+    transform: scale(1);
+  }
+  50% {
+    filter: drop-shadow(0 0 28px rgba(250, 204, 21, 1));
+    transform: scale(1.08);
+  }
+}
+
+.animate-evolution-glow {
+  animation: evolution-glow 0.9s ease-in-out infinite;
+}
+
 @keyframes season-float {
   0% {
     transform: translateY(-10px) translateX(0px) rotate(0deg);

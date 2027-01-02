@@ -9,6 +9,7 @@ import {
   criarMapaMissoesVazio,
   ESTACOES_CONFIG,
   ESTACOES_LISTA,
+  FASES_VIDA_ORDER,
   getAcessorioPorCodigo,
   getAcessoriosEquipados,
   getComidaPorCodigo,
@@ -29,6 +30,7 @@ import {
   type CodigoMissao,
   type Estacao,
   type EstacoesVisitadasDia,
+  type FaseVida,
   type ItemInventario,
   type KartCor,
   type KartMelhorias,
@@ -68,10 +70,16 @@ interface JoinedPetRow {
   kart_cor: string | null;
   kart_melhorias: unknown;
   recorde_river_raid: number | null;
+  fase_vida: string | null;
+  data_nascimento: string | Date | null;
+  horas_bem_cuidado: number | null;
   fome: number;
   energia: number;
   alegria: number;
   higiene: number;
+  cocozinhos: number | null;
+  esta_doente: boolean | null;
+  luz_apagada: boolean | null;
   ultima_atualizacao: string | Date;
 }
 
@@ -135,6 +143,18 @@ function mapRowToState(
       : "vermelho"
   ) as KartCor;
 
+  const faseVida: FaseVida = FASES_VIDA_ORDER.includes(
+    row.fase_vida as FaseVida
+  )
+    ? (row.fase_vida as FaseVida)
+    : "bebe";
+  const dataNascimento =
+    row.data_nascimento instanceof Date
+      ? row.data_nascimento.toISOString()
+      : row.data_nascimento
+      ? String(row.data_nascimento)
+      : new Date().toISOString();
+
   return {
     perfil: {
       id: row.id,
@@ -156,12 +176,18 @@ function mapRowToState(
       kart_cor: kartCor,
       kart_melhorias: normalizarKartMelhorias(row.kart_melhorias),
       recorde_river_raid: Number(row.recorde_river_raid) || 0,
+      fase_vida: faseVida,
+      data_nascimento: dataNascimento,
+      horas_bem_cuidado: Number(row.horas_bem_cuidado) || 0,
     },
     status: {
       fome: Number(row.fome),
       energia: Number(row.energia),
       alegria: Number(row.alegria),
       higiene: Number(row.higiene),
+      cocozinhos: Math.max(0, Math.min(3, Number(row.cocozinhos) || 0)),
+      esta_doente: Boolean(row.esta_doente),
+      luz_apagada: Boolean(row.luz_apagada),
       ultima_atualizacao:
         row.ultima_atualizacao instanceof Date
           ? row.ultima_atualizacao.toISOString()
@@ -327,10 +353,16 @@ export async function buscarPetPorJogadorId(
         p.kart_cor,
         p.kart_melhorias,
         p.recorde_river_raid,
+        p.fase_vida,
+        p.data_nascimento,
+        p.horas_bem_cuidado,
         s.fome,
         s.energia,
         s.alegria,
         s.higiene,
+        s.cocozinhos,
+        s.esta_doente,
+        s.luz_apagada,
         s.ultima_atualizacao
       FROM perfil_jogador p
       INNER JOIN status_pet s ON s.jogador_id = p.id
@@ -376,7 +408,10 @@ export async function criarNovoPet(params: {
       estacao_atual,
       estacoes_visitadas_dia,
       kart_cor,
-      kart_melhorias
+      kart_melhorias,
+      fase_vida,
+      data_nascimento,
+      horas_bem_cuidado
     )
     VALUES (
       ${params.nomeJogador},
@@ -388,7 +423,10 @@ export async function criarNovoPet(params: {
       ${estacao},
       ${JSON.stringify(estacoesDiaInicial)}::jsonb,
       'vermelho',
-      ${JSON.stringify(melhoriasInicial)}::jsonb
+      ${JSON.stringify(melhoriasInicial)}::jsonb,
+      'ovo',
+      NOW(),
+      0
     )
     RETURNING
       id,
@@ -398,7 +436,10 @@ export async function criarNovoPet(params: {
       nivel,
       xp,
       moedas,
-      estacao_atual
+      estacao_atual,
+      fase_vida,
+      data_nascimento,
+      horas_bem_cuidado
   `) as Omit<
     PerfilJogador,
     | "ultimo_bau_data"
@@ -420,6 +461,9 @@ export async function criarNovoPet(params: {
       energia,
       alegria,
       higiene,
+      cocozinhos,
+      esta_doente,
+      luz_apagada,
       ultima_atualizacao
     )
     VALUES (
@@ -428,6 +472,9 @@ export async function criarNovoPet(params: {
       85,
       85,
       90,
+      0,
+      false,
+      false,
       NOW()
     )
     RETURNING
@@ -435,6 +482,9 @@ export async function criarNovoPet(params: {
       energia,
       alegria,
       higiene,
+      cocozinhos,
+      esta_doente,
+      luz_apagada,
       ultima_atualizacao
   `) as StatusPet[];
 
@@ -472,12 +522,21 @@ export async function criarNovoPet(params: {
       kart_cor: "vermelho",
       kart_melhorias: melhoriasInicial,
       recorde_river_raid: 0,
+      fase_vida: "ovo",
+      data_nascimento:
+        (perfil.data_nascimento as unknown) instanceof Date
+          ? (perfil.data_nascimento as unknown as Date).toISOString()
+          : String(perfil.data_nascimento ?? new Date().toISOString()),
+      horas_bem_cuidado: Number(perfil.horas_bem_cuidado) || 0,
     },
     status: {
       fome: Number(status.fome),
       energia: Number(status.energia),
       alegria: Number(status.alegria),
       higiene: Number(status.higiene),
+      cocozinhos: Number(status.cocozinhos) || 0,
+      esta_doente: Boolean(status.esta_doente),
+      luz_apagada: Boolean(status.luz_apagada),
       ultima_atualizacao:
         (status.ultima_atualizacao as unknown) instanceof Date
           ? (status.ultima_atualizacao as unknown as Date).toISOString()
@@ -516,6 +575,8 @@ export async function salvarEstadoPet(
       xp = ${perfil.xp},
       moedas = ${perfil.moedas},
       estacao_atual = ${perfil.estacao_atual},
+      fase_vida = ${perfil.fase_vida},
+      horas_bem_cuidado = ${perfil.horas_bem_cuidado},
       atualizado_em = NOW()
     WHERE id = ${perfil.id}
   `;
@@ -527,6 +588,9 @@ export async function salvarEstadoPet(
       energia = ${status.energia},
       alegria = ${status.alegria},
       higiene = ${status.higiene},
+      cocozinhos = ${status.cocozinhos ?? 0},
+      esta_doente = ${Boolean(status.esta_doente)},
+      luz_apagada = ${Boolean(status.luz_apagada)},
       ultima_atualizacao = ${status.ultima_atualizacao}::timestamptz
     WHERE jogador_id = ${perfil.id}
   `;
@@ -1152,10 +1216,15 @@ export async function usarComidaEspecialNoBanco(
     };
   }
 
-  const decaimento = calcularDecaimento(estadoAtual.status);
+  const decaimento = calcularDecaimento(
+    estadoAtual.status,
+    Date.now(),
+    estadoAtual.perfil.fase_vida
+  );
   const statusBase = decaimento.mudou ? decaimento.status : estadoAtual.status;
 
   const novoStatus: StatusPet = {
+    ...statusBase,
     fome: clampStatus(statusBase.fome + comida.efeitos.fome),
     energia: clampStatus(statusBase.energia + comida.efeitos.energia),
     alegria: clampStatus(statusBase.alegria + comida.efeitos.alegria),
@@ -1349,10 +1418,15 @@ export async function salvarResultadoCorridaNoBanco(params: {
     );
   }
 
-  const decaimento = calcularDecaimento(estadoAtual.status);
+  const decaimento = calcularDecaimento(
+    estadoAtual.status,
+    Date.now(),
+    estadoAtual.perfil.fase_vida
+  );
   const statusBase = decaimento.mudou ? decaimento.status : estadoAtual.status;
 
   const novoStatus: StatusPet = {
+    ...statusBase,
     fome: clampStatus(statusBase.fome - 4),
     energia: clampStatus(statusBase.energia - 6),
     alegria:
@@ -1672,10 +1746,15 @@ export async function salvarResultadoRiverRaidNoBanco(params: {
     Math.min(120, 10 + Math.floor(pontuacao / 20) + pontesDestruidas * 8)
   );
 
-  const decaimento = calcularDecaimento(estadoAtual.status);
+  const decaimento = calcularDecaimento(
+    estadoAtual.status,
+    Date.now(),
+    estadoAtual.perfil.fase_vida
+  );
   const statusBase = decaimento.mudou ? decaimento.status : estadoAtual.status;
 
   const novoStatus: StatusPet = {
+    ...statusBase,
     fome: clampStatus(statusBase.fome - 3),
     energia: clampStatus(statusBase.energia - 5),
     alegria: clampStatus(statusBase.alegria + 14),

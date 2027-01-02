@@ -778,3 +778,106 @@ export function tocarSomPerderCoracao(): void {
     volume: 0.12,
   });
 }
+
+/** Som fofo de vassourinha/brilho ao limpar cocozinhos */
+export function tocarSomLimpar(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  playTone(ctx, {
+    freq: 420,
+    endFreq: 880,
+    type: "sine",
+    startOffset: 0,
+    duration: 0.12,
+    volume: 0.15,
+  });
+  playTone(ctx, {
+    freq: 660,
+    endFreq: 1320,
+    type: "triangle",
+    startOffset: 0.1,
+    duration: 0.16,
+    volume: 0.14,
+  });
+}
+
+/** Som alegre de cura ao dar vitamina */
+export function tocarSomVitamina(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const notas = [
+    { freq: 523.25, offset: 0, dur: 0.1 },
+    { freq: 659.25, offset: 0.09, dur: 0.1 },
+    { freq: 783.99, offset: 0.18, dur: 0.12 },
+    { freq: 1046.5, offset: 0.28, dur: 0.24 },
+  ];
+  for (const n of notas) {
+    playTone(ctx, {
+      freq: n.freq,
+      type: "sine",
+      startOffset: n.offset,
+      duration: n.dur,
+      volume: 0.15,
+    });
+  }
+}
+
+/** Som fofo de toque/carinho no ovo */
+export function tocarSomCarinhoOvo(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  playTone(ctx, {
+    freq: 440,
+    endFreq: 587,
+    type: "sine",
+    startOffset: 0,
+    duration: 0.1,
+    volume: 0.14,
+  });
+  playTone(ctx, {
+    freq: 587,
+    endFreq: 740,
+    type: "sine",
+    startOffset: 0.08,
+    duration: 0.12,
+    volume: 0.12,
+  });
+}
+
+/** Som mágico de evolução de fase do Tamagotchi */
+export function tocarSomEvolucao(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const notas = [
+    { freq: 523.25, offset: 0.0, dur: 0.11 },
+    { freq: 659.25, offset: 0.1, dur: 0.11 },
+    { freq: 783.99, offset: 0.2, dur: 0.11 },
+    { freq: 1046.5, offset: 0.3, dur: 0.14 },
+    { freq: 1318.51, offset: 0.44, dur: 0.16 },
+    { freq: 1567.98, offset: 0.58, dur: 0.42 },
+  ];
+  for (const n of notas) {
+    playTone(ctx, {
+      freq: n.freq,
+      type: "triangle",
+      startOffset: n.offset,
+      duration: n.dur,
+      volume: 0.18,
+    });
+    playTone(ctx, {
+      freq: n.freq * 1.5,
+      type: "sine",
+      startOffset: n.offset,
+      duration: n.dur * 0.8,
+      volume: 0.06,
+    });
+  }
+}

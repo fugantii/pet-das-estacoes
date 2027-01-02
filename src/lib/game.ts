@@ -1,6 +1,15 @@
 export type TipoPet = "cachorrinho" | "gatinho" | "dragaozinho";
 export type Estacao = "primavera" | "verao" | "outono" | "inverno";
-export type AcaoPet = "alimentar" | "brincar" | "dormir" | "banho";
+export type FaseVida = "ovo" | "bebe" | "crianca" | "adolescente" | "adulto";
+export type AcaoPet =
+  | "alimentar"
+  | "brincar"
+  | "dormir"
+  | "acordar"
+  | "banho"
+  | "limpar"
+  | "vitamina"
+  | "carinho_ovo";
 
 export type CodigoMissao =
   | "primavera_flores"
@@ -100,6 +109,9 @@ export interface PerfilJogador {
   kart_cor: KartCor;
   kart_melhorias: KartMelhorias;
   recorde_river_raid: number;
+  fase_vida: FaseVida;
+  data_nascimento: string;
+  horas_bem_cuidado: number;
 }
 
 export interface StatusPet {
@@ -107,6 +119,9 @@ export interface StatusPet {
   energia: number;
   alegria: number;
   higiene: number;
+  cocozinhos: number;
+  esta_doente: boolean;
+  luz_apagada: boolean;
   ultima_atualizacao: string;
 }
 
@@ -598,6 +613,156 @@ export function criarMapaMissoesVazio(): ProgressoMissoesMapa {
   };
 }
 
+export const FASES_VIDA_ORDER: FaseVida[] = [
+  "ovo",
+  "bebe",
+  "crianca",
+  "adolescente",
+  "adulto",
+];
+
+export const FASES_VIDA_CONFIG: Record<
+  FaseVida,
+  {
+    nome: string;
+    emoji: string;
+    descricao: string;
+    diasNecessarios: number;
+    horasCuidadoNecessarias: number;
+  }
+> = {
+  ovo: {
+    nome: "Ovo",
+    emoji: "🥚",
+    descricao: "Um ovo mágico esperando carinho para chocar!",
+    diasNecessarios: 0,
+    horasCuidadoNecessarias: 10 / 60,
+  },
+  bebe: {
+    nome: "Bebê",
+    emoji: "🍼",
+    descricao: "Bem pequenininho e fofinho! Precisa de muito carinho.",
+    diasNecessarios: 2,
+    horasCuidadoNecessarias: 12,
+  },
+  crianca: {
+    nome: "Criança",
+    emoji: "🎈",
+    descricao: "Cheio de energia, curioso e super saltitante!",
+    diasNecessarios: 5,
+    horasCuidadoNecessarias: 30,
+  },
+  adolescente: {
+    nome: "Adolescente",
+    emoji: "🎧",
+    descricao: "Estiloso, descolado e pronto para grandes aventuras!",
+    diasNecessarios: 10,
+    horasCuidadoNecessarias: 60,
+  },
+  adulto: {
+    nome: "Adulto",
+    emoji: "👑",
+    descricao: "Majestoso, sábio e o melhor amigo de todas as estações!",
+    diasNecessarios: 10,
+    horasCuidadoNecessarias: 60,
+  },
+};
+
+export function calcularIdadeEmDias(
+  dataNascimento: string,
+  agoraMs: number = Date.now()
+): number {
+  const nascMs = new Date(dataNascimento).getTime();
+  if (Number.isNaN(nascMs)) return 0;
+  return Math.max(0, Math.floor((agoraMs - nascMs) / (1000 * 60 * 60 * 24)));
+}
+
+export function calcularProgressoEvolucao(
+  perfil: Pick<PerfilJogador, "fase_vida" | "data_nascimento" | "horas_bem_cuidado">,
+  agoraMs: number = Date.now()
+): {
+  faseAtual: FaseVida;
+  proximaFase: FaseVida | null;
+  podeEvoluir: boolean;
+  progressoPorcentagem: number;
+  diasDeVida: number;
+  diasNecessarios: number;
+  horasCuidado: number;
+  horasNecessarias: number;
+} {
+  const faseAtual = FASES_VIDA_ORDER.includes(perfil.fase_vida)
+    ? perfil.fase_vida
+    : "bebe";
+  const idx = FASES_VIDA_ORDER.indexOf(faseAtual);
+  const proximaFase =
+    idx >= 0 && idx < FASES_VIDA_ORDER.length - 1
+      ? FASES_VIDA_ORDER[idx + 1]
+      : null;
+
+  const nascMs = new Date(perfil.data_nascimento).getTime();
+  const msPassados = Number.isNaN(nascMs) ? 0 : Math.max(0, agoraMs - nascMs);
+  const diasExact = msPassados / (1000 * 60 * 60 * 24);
+  const diasDeVida = Math.floor(diasExact);
+  const cfg = FASES_VIDA_CONFIG[faseAtual];
+
+  if (!proximaFase) {
+    return {
+      faseAtual,
+      proximaFase: null,
+      podeEvoluir: false,
+      progressoPorcentagem: 100,
+      diasDeVida,
+      diasNecessarios: cfg.diasNecessarios,
+      horasCuidado: perfil.horas_bem_cuidado,
+      horasNecessarias: cfg.horasCuidadoNecessarias,
+    };
+  }
+
+  if (faseAtual === "ovo") {
+    const minutosPassados = msPassados / (1000 * 60);
+    const minutosCarinho = (perfil.horas_bem_cuidado || 0) * 60;
+    const totalMinutos = minutosPassados + minutosCarinho;
+    const progressoPorcentagem = Math.min(
+      100,
+      Math.round((totalMinutos / 10) * 100)
+    );
+    return {
+      faseAtual,
+      proximaFase,
+      podeEvoluir: totalMinutos >= 10,
+      progressoPorcentagem,
+      diasDeVida: 0,
+      diasNecessarios: 0,
+      horasCuidado: perfil.horas_bem_cuidado,
+      horasNecessarias: cfg.horasCuidadoNecessarias,
+    };
+  }
+
+  const progDias = Math.min(1, diasExact / Math.max(1, cfg.diasNecessarios));
+  const progCuidado = Math.min(
+    1,
+    (perfil.horas_bem_cuidado || 0) / Math.max(1, cfg.horasCuidadoNecessarias)
+  );
+  const progressoPorcentagem = Math.min(
+    100,
+    Math.round(((progDias + progCuidado) / 2) * 100)
+  );
+  const podeEvoluir =
+    diasExact >= cfg.diasNecessarios &&
+    (perfil.horas_bem_cuidado || 0) >= cfg.horasCuidadoNecessarias;
+
+  return {
+    faseAtual,
+    proximaFase,
+    podeEvoluir,
+    progressoPorcentagem,
+    diasDeVida,
+    diasNecessarios: cfg.diasNecessarios,
+    horasCuidado: perfil.horas_bem_cuidado,
+    horasNecessarias: cfg.horasCuidadoNecessarias,
+  };
+}
+
 export function xpParaProximoNivel(nivel: number): number {
   return nivel * 100;
 }
@@ -606,37 +771,95 @@ export function clampStatus(valor: number): number {
   return Math.max(0, Math.min(100, Math.round(valor)));
 }
 
+const INTERVALO_COCO_MS = 4 * 60 * 60 * 1000;
+
 export function calcularDecaimento(
   status: StatusPet,
-  agoraMs: number = Date.now()
-): { status: StatusPet; mudou: boolean } {
+  agoraMs: number = Date.now(),
+  faseVida: FaseVida = "crianca"
+): { status: StatusPet; mudou: boolean; horasCuidadoGanhas: number } {
   const ultimaMs = new Date(status.ultima_atualizacao).getTime();
   if (Number.isNaN(ultimaMs)) {
-    return { status, mudou: false };
+    return { status, mudou: false, horasCuidadoGanhas: 0 };
   }
 
   const minutosPassados = Math.floor((agoraMs - ultimaMs) / (1000 * 60));
-  if (minutosPassados < 10) {
-    return { status, mudou: false };
+  const limiteMinutos = status.luz_apagada ? 3 : 6;
+  if (minutosPassados < limiteMinutos) {
+    return { status, mudou: false, horasCuidadoGanhas: 0 };
   }
 
-  // Gentle kid-friendly decay: ~1 point every 15-20 minutes, never dropping below 15 automatically
-  const quedaFome = Math.floor(minutosPassados / 15);
-  const quedaEnergia = Math.floor(minutosPassados / 20);
-  const quedaAlegria = Math.floor(minutosPassados / 18);
-  const quedaHigiene = Math.floor(minutosPassados / 25);
-
-  if (quedaFome + quedaEnergia + quedaAlegria + quedaHigiene === 0) {
-    return { status, mudou: false };
+  if (faseVida === "ovo") {
+    return {
+      status,
+      mudou: false,
+      horasCuidadoGanhas: 0,
+    };
   }
+
+  const horasPassadas = minutosPassados / 60;
+  const cocosAtuais = Math.max(0, Math.min(3, status.cocozinhos ?? 0));
+  let novosCocos = cocosAtuais;
+  if (!status.luz_apagada) {
+    const fronteiras =
+      Math.floor(agoraMs / INTERVALO_COCO_MS) -
+      Math.floor(ultimaMs / INTERVALO_COCO_MS);
+    if (fronteiras > 0) {
+      novosCocos = Math.min(3, cocosAtuais + fronteiras);
+    }
+  }
+
+  const taxaFome = status.luz_apagada ? 4 : 9.5;
+  const taxaAlegria = 9 + novosCocos * 3 + (status.esta_doente ? 3 : 0);
+  const taxaHigiene = 8 + novosCocos * 4;
+
+  const novaFome = clampStatus(status.fome - horasPassadas * taxaFome);
+  const novaEnergia = status.luz_apagada
+    ? clampStatus(status.energia + horasPassadas * 24)
+    : clampStatus(status.energia - horasPassadas * 8.5);
+  const novaAlegria = clampStatus(status.alegria - horasPassadas * taxaAlegria);
+  const novaHigiene = clampStatus(status.higiene - horasPassadas * taxaHigiene);
+
+  let estaDoente = Boolean(status.esta_doente);
+  if (
+    !estaDoente &&
+    ((novaFome <= 15 || novaHigiene <= 15) && horasPassadas >= 3 ||
+      (novaFome === 0 || novaHigiene === 0) && horasPassadas >= 1.5)
+  ) {
+    estaDoente = true;
+  }
+
+  const mudou =
+    novaFome !== status.fome ||
+    novaEnergia !== status.energia ||
+    novaAlegria !== status.alegria ||
+    novaHigiene !== status.higiene ||
+    novosCocos !== cocosAtuais ||
+    estaDoente !== Boolean(status.esta_doente);
+
+  if (!mudou) {
+    return { status, mudou: false, horasCuidadoGanhas: 0 };
+  }
+
+  const bemCuidado =
+    status.fome >= 40 &&
+    status.energia >= 30 &&
+    status.alegria >= 40 &&
+    status.higiene >= 40 &&
+    !status.esta_doente &&
+    cocosAtuais === 0;
 
   return {
     mudou: true,
+    horasCuidadoGanhas: bemCuidado ? Math.min(12, horasPassadas) : 0,
     status: {
-      fome: Math.max(15, status.fome - quedaFome),
-      energia: Math.max(15, status.energia - quedaEnergia),
-      alegria: Math.max(15, status.alegria - quedaAlegria),
-      higiene: Math.max(15, status.higiene - quedaHigiene),
+      fome: novaFome,
+      energia: novaEnergia,
+      alegria: novaAlegria,
+      higiene: novaHigiene,
+      cocozinhos: novosCocos,
+      esta_doente: estaDoente,
+      luz_apagada: Boolean(status.luz_apagada),
       ultima_atualizacao: new Date(agoraMs).toISOString(),
     },
   };
@@ -653,11 +876,16 @@ export function aplicarAcaoNoEstado(
   xpGanho: number;
   moedasGanhas: number;
   subiuNivel: boolean;
+  evoluiuPara: FaseVida | null;
 } {
   let fome = status.fome;
   let energia = status.energia;
   let alegria = status.alegria;
   let higiene = status.higiene;
+  let cocozinhos = Math.max(0, Math.min(3, status.cocozinhos ?? 0));
+  let esta_doente = Boolean(status.esta_doente);
+  let luz_apagada = Boolean(status.luz_apagada);
+  let horasCuidadoBonus = 0;
   let xpGanho = 0;
   let moedasGanhas = 0;
   let reacao = "";
@@ -665,77 +893,156 @@ export function aplicarAcaoNoEstado(
   const nome = perfil.nome_pet;
   const jogador = perfil.nome_jogador || "Lucas";
 
-  switch (acao) {
-    case "alimentar": {
-      fome = clampStatus(fome + 28);
-      alegria = clampStatus(alegria + 6);
-      energia = clampStatus(energia + 4);
-      xpGanho = 15;
-      moedasGanhas = 5;
-      const falas = [
-        `Nham nham! Que lanchinho delicioso, ${jogador}!`,
-        `Barriguinha cheia e coração feliz!`,
-        `Obrigado pela comidinha, ${jogador}! *mastiga feliz*`,
-      ];
-      reacao = falas[Math.floor(Math.random() * falas.length)];
-      break;
-    }
-    case "brincar": {
-      if (energia < 12) {
-        alegria = clampStatus(alegria + 8);
-        energia = clampStatus(energia - 4);
-        xpGanho = 5;
-        moedasGanhas = 2;
-        reacao = `${nome} tá com soninho... Que tal dormir um pouquinho antes de pular mais?`;
-      } else {
-        alegria = clampStatus(alegria + 28);
-        energia = clampStatus(energia - 12);
-        fome = clampStatus(fome - 8);
-        higiene = clampStatus(higiene - 6);
-        xpGanho = 25;
-        moedasGanhas = 10;
+  if (acao === "carinho_ovo" || perfil.fase_vida === "ovo") {
+    horasCuidadoBonus = 1 / 60; // +1 minute equivalent of warmth per tap
+    xpGanho = 5;
+    moedasGanhas = 2;
+    const falasOvo = [
+      `🥚 O ovo de ${nome} balançou quentinho com o seu carinho!`,
+      `✨ Toc-toc! ${nome} está sentindo seu amor lá dentro!`,
+      `💛 Que carinho gostoso! Falta pouco para o ovo chocar!`,
+    ];
+    reacao = falasOvo[Math.floor(Math.random() * falasOvo.length)];
+  } else {
+    switch (acao) {
+      case "alimentar": {
+        fome = clampStatus(fome + 28);
+        alegria = clampStatus(alegria + 6);
+        energia = clampStatus(energia + 4);
+        luz_apagada = false;
+        horasCuidadoBonus = 0.25;
+        xpGanho = 15;
+        moedasGanhas = 5;
         const falas = [
-          `Ebaaa! Brincar com você é o máximo, ${jogador}!`,
-          `Olha como eu pulo alto! *yippie!*`,
-          `Mais uma vez! Isso foi super divertido!`,
+          `Nham nham! Que lanchinho delicioso, ${jogador}!`,
+          `Barriguinha cheia e coração feliz!`,
+          `Obrigado pela comidinha, ${jogador}! *mastiga feliz*`,
         ];
         reacao = falas[Math.floor(Math.random() * falas.length)];
+        break;
       }
-      break;
-    }
-    case "dormir": {
-      energia = clampStatus(energia + 35);
-      fome = clampStatus(fome - 4);
-      alegria = clampStatus(alegria + 5);
-      xpGanho = 12;
-      moedasGanhas = 4;
-      const falas = [
-        `Zzz... ${nome} tirou uma soneca mágica!`,
-        `Bons sonhos! Acordei cheiinho de energia!`,
-        `Que cobertor quentinho... Zzz...`,
-      ];
-      reacao = falas[Math.floor(Math.random() * falas.length)];
-      break;
-    }
-    case "banho": {
-      higiene = clampStatus(higiene + 35);
-      alegria = clampStatus(alegria + 10);
-      energia = clampStatus(energia - 4);
-      xpGanho = 15;
-      moedasGanhas = 6;
-      const falas = [
-        `Splash! Tantas bolhas de sabão brilhantes!`,
-        `Tô cheirosinho e reluzente, ${jogador}!`,
-        `Adoro banho quentinho com espuma!`,
-      ];
-      reacao = falas[Math.floor(Math.random() * falas.length)];
-      break;
+      case "brincar": {
+        luz_apagada = false;
+        if (esta_doente) {
+          alegria = clampStatus(alegria + 5);
+          xpGanho = 5;
+          moedasGanhas = 2;
+          reacao = `🤒 ${nome} está resfriado... Dê a vitamina antes de brincar bastante!`;
+        } else if (energia < 12) {
+          alegria = clampStatus(alegria + 8);
+          energia = clampStatus(energia - 4);
+          xpGanho = 5;
+          moedasGanhas = 2;
+          reacao = `${nome} tá com soninho... Que tal apagar a luz para dormir?`;
+        } else {
+          alegria = clampStatus(alegria + 28);
+          energia = clampStatus(energia - 12);
+          fome = clampStatus(fome - 8);
+          higiene = clampStatus(higiene - 6);
+          horasCuidadoBonus = 0.3;
+          xpGanho = 25;
+          moedasGanhas = 10;
+          const falas = [
+            `Ebaaa! Brincar com você é o máximo, ${jogador}!`,
+            `Olha como eu pulo alto! *yippie!*`,
+            `Mais uma vez! Isso foi super divertido!`,
+          ];
+          reacao = falas[Math.floor(Math.random() * falas.length)];
+        }
+        break;
+      }
+      case "dormir": {
+        luz_apagada = true;
+        energia = clampStatus(energia + 8);
+        alegria = clampStatus(alegria + 4);
+        horasCuidadoBonus = 0.2;
+        xpGanho = 10;
+        moedasGanhas = 4;
+        reacao = `🌙 Luz apagada! ${nome} está dormindo e recuperando energia... Zzz`;
+        break;
+      }
+      case "acordar": {
+        luz_apagada = false;
+        alegria = clampStatus(alegria + 5);
+        xpGanho = 5;
+        moedasGanhas = 2;
+        reacao = `☀️ Bom dia, ${jogador}! ${nome} acordou prontinho para brincar!`;
+        break;
+      }
+      case "banho": {
+        luz_apagada = false;
+        higiene = clampStatus(higiene + 35);
+        alegria = clampStatus(alegria + 10);
+        energia = clampStatus(energia - 4);
+        cocozinhos = 0;
+        horasCuidadoBonus = 0.25;
+        xpGanho = 15;
+        moedasGanhas = 6;
+        const falas = [
+          `Splash! Tantas bolhas de sabão brilhantes!`,
+          `Tô cheirosinho e reluzente, ${jogador}!`,
+          `Adoro banho quentinho com espuma!`,
+        ];
+        reacao = falas[Math.floor(Math.random() * falas.length)];
+        break;
+      }
+      case "limpar": {
+        luz_apagada = false;
+        cocozinhos = 0;
+        higiene = clampStatus(higiene + 20);
+        alegria = clampStatus(alegria + 10);
+        horasCuidadoBonus = 0.25;
+        xpGanho = 15;
+        moedasGanhas = 8;
+        reacao = `🧹 Tudo limpinho e brilhando, ${jogador}! ${nome} adorou!`;
+        break;
+      }
+      case "vitamina": {
+        luz_apagada = false;
+        esta_doente = false;
+        alegria = clampStatus(alegria + 20);
+        energia = clampStatus(energia + 15);
+        higiene = clampStatus(higiene + 10);
+        horasCuidadoBonus = 0.35;
+        xpGanho = 25;
+        moedasGanhas = 10;
+        reacao = `💊 Que vitamina gostosa! ${nome} já está novinho em folha!`;
+        break;
+      }
     }
   }
 
-  const recompensa = aplicarRecompensaNoPerfil(perfil, xpGanho, moedasGanhas);
+  const perfilComCuidado: PerfilJogador = {
+    ...perfil,
+    horas_bem_cuidado: Number(
+      ((perfil.horas_bem_cuidado || 0) + horasCuidadoBonus).toFixed(4)
+    ),
+  };
 
-  if (recompensa.subiuNivel) {
+  const prog = calcularProgressoEvolucao(perfilComCuidado);
+  let evoluiuPara: FaseVida | null = null;
+  let perfilFinalPreRecompensa = perfilComCuidado;
+  if (prog.podeEvoluir && prog.proximaFase) {
+    evoluiuPara = prog.proximaFase;
+    perfilFinalPreRecompensa = {
+      ...perfilComCuidado,
+      fase_vida: prog.proximaFase,
+    };
+  }
+
+  const recompensa = aplicarRecompensaNoPerfil(
+    perfilFinalPreRecompensa,
+    xpGanho + (evoluiuPara ? 40 : 0),
+    moedasGanhas + (evoluiuPara ? 30 : 0)
+  );
+
+  if (evoluiuPara) {
+    const infoFase = FASES_VIDA_CONFIG[evoluiuPara];
+    reacao =
+      evoluiuPara === "bebe"
+        ? `🥚✨ O ovo chocou! ${nome} nasceu na fase Bebê!`
+        : `✨🎉 UAU! ${nome} evoluiu para a fase ${infoFase.nome} ${infoFase.emoji}!`;
+  } else if (recompensa.subiuNivel) {
     reacao = `🎉 UAU! ${nome} subiu para o Nível ${recompensa.novoPerfil.nivel} e ganhou +${recompensa.bonusMoedasNivel} moedas bônus!`;
   }
 
@@ -746,12 +1053,16 @@ export function aplicarAcaoNoEstado(
       energia,
       alegria,
       higiene,
+      cocozinhos,
+      esta_doente,
+      luz_apagada,
       ultima_atualizacao: new Date().toISOString(),
     },
     reacao,
-    xpGanho,
+    xpGanho: xpGanho + (evoluiuPara ? 40 : 0),
     moedasGanhas: recompensa.totalMoedasGanhas,
     subiuNivel: recompensa.subiuNivel,
+    evoluiuPara,
   };
 }
 

@@ -17,7 +17,16 @@ import {
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-const ACOES_VALIDAS: AcaoPet[] = ["alimentar", "brincar", "dormir", "banho"];
+const ACOES_VALIDAS: AcaoPet[] = [
+  "alimentar",
+  "brincar",
+  "dormir",
+  "acordar",
+  "banho",
+  "limpar",
+  "vitamina",
+  "carinho_ovo",
+];
 const ESTACOES_VALIDAS: Estacao[] = [
   "primavera",
   "verao",
@@ -85,10 +94,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const decaimento = calcularDecaimento(estadoAtual.status);
+    const decaimento = calcularDecaimento(
+      estadoAtual.status,
+      Date.now(),
+      estadoAtual.perfil.fase_vida
+    );
     const statusBase = decaimento.mudou ? decaimento.status : estadoAtual.status;
+    const perfilBase =
+      decaimento.horasCuidadoGanhas > 0
+        ? {
+            ...estadoAtual.perfil,
+            horas_bem_cuidado: Number(
+              (
+                (estadoAtual.perfil.horas_bem_cuidado || 0) +
+                decaimento.horasCuidadoGanhas
+              ).toFixed(4)
+            ),
+          }
+        : estadoAtual.perfil;
 
-    const resultado = aplicarAcaoNoEstado(estadoAtual.perfil, statusBase, acao);
+    const resultado = aplicarAcaoNoEstado(perfilBase, statusBase, acao);
     await salvarEstadoPet(resultado.novoPerfil, resultado.novoStatus);
 
     let perfilFinal = resultado.novoPerfil;
@@ -113,6 +138,7 @@ export async function POST(request: NextRequest) {
       xpGanho: resultado.xpGanho,
       moedasGanhas: resultado.moedasGanhas,
       subiuNivel: resultado.subiuNivel,
+      evoluiuPara: resultado.evoluiuPara,
     });
   } catch (error) {
     console.error("Erro ao executar ação do pet:", error);

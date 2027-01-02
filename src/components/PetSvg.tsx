@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import type { CodigoAcessorio, TipoPet } from "@/lib/game";
+import type { CodigoAcessorio, FaseVida, TipoPet } from "@/lib/game";
 
 export type PetAnimacao =
   | "idle"
@@ -9,10 +9,13 @@ export type PetAnimacao =
   | "comendo"
   | "dormindo"
   | "banho"
-  | "precisando";
+  | "precisando"
+  | "evoluindo";
 
 interface PetSvgProps {
   tipo: TipoPet;
+  faseVida?: FaseVida;
+  estaDoente?: boolean;
   animacao?: PetAnimacao;
   acessoriosEquipados?: CodigoAcessorio[];
   className?: string;
@@ -20,12 +23,19 @@ interface PetSvgProps {
 
 export function PetSvg({
   tipo,
+  faseVida = "crianca",
+  estaDoente = false,
   animacao = "idle",
   acessoriosEquipados = [],
   className = "w-56 h-56",
 }: PetSvgProps) {
+  const isOvo = faseVida === "ovo";
   const animClass =
-    animacao === "feliz"
+    animacao === "evoluindo"
+      ? "animate-evolution-glow"
+      : isOvo
+      ? "animate-egg-wobble"
+      : animacao === "feliz"
       ? "animate-pet-jump"
       : animacao === "comendo"
       ? "animate-pet-eat"
@@ -39,10 +49,21 @@ export function PetSvg({
   const isComendo = animacao === "comendo";
   const isBanho = animacao === "banho";
   const isFeliz = animacao === "feliz";
-  const isPrecisando = animacao === "precisando";
+  const isPrecisando = animacao === "precisando" || estaDoente;
   const temAcessorio = (codigo: CodigoAcessorio) =>
     acessoriosEquipados.includes(codigo);
   const eyeY = tipo === "dragaozinho" ? 93 : tipo === "gatinho" ? 97 : 95;
+
+  const scaleTransform =
+    faseVida === "bebe"
+      ? "translate(110, 198) scale(0.76, 0.74) translate(-110, -198)"
+      : faseVida === "crianca"
+      ? "translate(110, 198) scale(0.92, 0.92) translate(-110, -198)"
+      : faseVida === "adolescente"
+      ? "translate(110, 198) scale(0.99, 1.01) translate(-110, -198)"
+      : faseVida === "adulto"
+      ? "translate(110, 198) scale(1.04, 1.05) translate(-110, -198)"
+      : undefined;
 
   return (
     <div className={`relative select-none flex items-center justify-center ${className}`}>
@@ -147,66 +168,94 @@ export function PetSvg({
         aria-label={`Desenho fofo de ${tipo}`}
       >
         {/* Ground shadow */}
-        <ellipse cx="110" cy="198" rx="56" ry="11" fill="rgba(15,23,42,0.12)" />
+        <ellipse cx="110" cy="198" rx={isOvo ? 40 : 56} ry="11" fill="rgba(15,23,42,0.12)" />
 
-        {/* Back layer of Explorer Cape so it flows behind the pet */}
-        {temAcessorio("capa_explorador") && <ExplorerCapeBackSvg />}
+        {isOvo ? (
+          <EggDrawing tipo={tipo} />
+        ) : (
+          <g transform={scaleTransform}>
+            {/* Adult golden aura */}
+            {faseVida === "adulto" && (
+              <ellipse
+                cx="110"
+                cy="128"
+                rx="78"
+                ry="76"
+                fill="rgba(250, 204, 21, 0.14)"
+              />
+            )}
 
-        {tipo === "cachorrinho" && (
-          <PuppyDrawing
-            isDormindo={isDormindo}
-            isComendo={isComendo}
-            isFeliz={isFeliz}
-            isBanho={isBanho}
-            isPrecisando={isPrecisando}
-          />
-        )}
+            {/* Back layer of Explorer Cape so it flows behind the pet */}
+            {temAcessorio("capa_explorador") && <ExplorerCapeBackSvg />}
 
-        {tipo === "gatinho" && (
-          <KittyDrawing
-            isDormindo={isDormindo}
-            isComendo={isComendo}
-            isFeliz={isFeliz}
-            isBanho={isBanho}
-            isPrecisando={isPrecisando}
-          />
-        )}
+            {tipo === "cachorrinho" && (
+              <PuppyDrawing
+                isDormindo={isDormindo}
+                isComendo={isComendo}
+                isFeliz={isFeliz}
+                isBanho={isBanho}
+                isPrecisando={isPrecisando}
+                faseVida={faseVida}
+              />
+            )}
 
-        {tipo === "dragaozinho" && (
-          <DragonDrawing
-            isDormindo={isDormindo}
-            isComendo={isComendo}
-            isFeliz={isFeliz}
-            isBanho={isBanho}
-            isPrecisando={isPrecisando}
-          />
-        )}
+            {tipo === "gatinho" && (
+              <KittyDrawing
+                isDormindo={isDormindo}
+                isComendo={isComendo}
+                isFeliz={isFeliz}
+                isBanho={isBanho}
+                isPrecisando={isPrecisando}
+                faseVida={faseVida}
+              />
+            )}
 
-        {/* Front Collar/Clasp of Explorer Cape */}
-        {temAcessorio("capa_explorador") && <ExplorerCapeFrontSvg />}
+            {tipo === "dragaozinho" && (
+              <DragonDrawing
+                isDormindo={isDormindo}
+                isComendo={isComendo}
+                isFeliz={isFeliz}
+                isBanho={isBanho}
+                isPrecisando={isPrecisando}
+                faseVida={faseVida}
+              />
+            )}
 
-        {/* Winter Knit Beanie & Scarf */}
-        {temAcessorio("gorro_cachecol") && <GorroCachecolSvg />}
+            {/* Phase-specific details */}
+            {faseVida === "bebe" && <BabyDetailsSvg />}
+            {faseVida === "adolescente" && <TeenDetailsSvg tipo={tipo} />}
+            {faseVida === "adulto" && <AdultDetailsSvg tipo={tipo} />}
 
-        {/* Sunglasses over the eyes */}
-        {temAcessorio("oculos_sol") && <OculosSolSvg eyeY={eyeY} />}
+            {/* Front Collar/Clasp of Explorer Cape */}
+            {temAcessorio("capa_explorador") && <ExplorerCapeFrontSvg />}
 
-        {/* Spring Flower Crown */}
-        {temAcessorio("coroa_flores") && <CoroaFloresSvg />}
+            {/* Winter Knit Beanie & Scarf */}
+            {temAcessorio("gorro_cachecol") && <GorroCachecolSvg />}
 
-        {/* Summer Straw Hat */}
-        {temAcessorio("chapeu_palha") && <ChapeuPalhaSvg />}
+            {/* Sunglasses over the eyes */}
+            {temAcessorio("oculos_sol") && <OculosSolSvg eyeY={eyeY} />}
 
-        {/* Golden Champion Crown */}
-        {temAcessorio("coroa_campeao") && <CoroaCampeaoSvg />}
+            {/* Spring Flower Crown */}
+            {temAcessorio("coroa_flores") && <CoroaFloresSvg />}
 
-        {/* Cute foam bubbles on head during bath */}
-        {isBanho && (
-          <g>
-            <circle cx="92" cy="48" r="10" fill="#FFFFFF" fillOpacity="0.92" />
-            <circle cx="106" cy="43" r="12" fill="#FFFFFF" fillOpacity="0.95" />
-            <circle cx="121" cy="48" r="9" fill="#FFFFFF" fillOpacity="0.92" />
-            <circle cx="103" cy="39" r="3" fill="#BAE6FD" />
+            {/* Summer Straw Hat */}
+            {temAcessorio("chapeu_palha") && <ChapeuPalhaSvg />}
+
+            {/* Golden Champion Crown */}
+            {temAcessorio("coroa_campeao") && <CoroaCampeaoSvg />}
+
+            {/* Sick overlay: thermometer + cold droplet */}
+            {estaDoente && <SickOverlaySvg />}
+
+            {/* Cute foam bubbles on head during bath */}
+            {isBanho && (
+              <g>
+                <circle cx="92" cy="48" r="10" fill="#FFFFFF" fillOpacity="0.92" />
+                <circle cx="106" cy="43" r="12" fill="#FFFFFF" fillOpacity="0.95" />
+                <circle cx="121" cy="48" r="9" fill="#FFFFFF" fillOpacity="0.92" />
+                <circle cx="103" cy="39" r="3" fill="#BAE6FD" />
+              </g>
+            )}
           </g>
         )}
       </svg>
@@ -220,6 +269,7 @@ interface ExpressionProps {
   isFeliz: boolean;
   isBanho: boolean;
   isPrecisando: boolean;
+  faseVida?: FaseVida;
 }
 
 function EyesAndCheeks({
@@ -959,6 +1009,214 @@ export function AccessorySvgPreview({
         </g>
       )}
       {codigo === "coroa_campeao" && <CoroaCampeaoSvg />}
+    </svg>
+  );
+}
+
+function EggDrawing({ tipo }: { tipo: TipoPet }) {
+  const cores =
+    tipo === "cachorrinho"
+      ? {
+          base: "#FEF3C7",
+          borda: "#D97706",
+          faixa: "#F59E0B",
+          detalhe: "#B45309",
+        }
+      : tipo === "gatinho"
+      ? {
+          base: "#FCE7F3",
+          borda: "#DB2777",
+          faixa: "#F472B6",
+          detalhe: "#BE185D",
+        }
+      : {
+          base: "#D1FAE5",
+          borda: "#059669",
+          faixa: "#34D399",
+          detalhe: "#FACC15",
+        };
+
+  return (
+    <g>
+      {/* Egg Shell */}
+      <path
+        d="M 110 52 C 74 52 58 106 58 144 C 58 176 80 194 110 194 C 140 194 162 176 162 144 C 162 106 146 52 110 52 Z"
+        fill={cores.base}
+        stroke={cores.borda}
+        strokeWidth="4.5"
+      />
+      {/* Zigzag pattern */}
+      <path
+        d="M 62 132 L 78 118 L 94 134 L 110 116 L 126 134 L 142 118 L 158 132"
+        fill="none"
+        stroke={cores.faixa}
+        strokeWidth="7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Cute dots / spots */}
+      <circle cx="88" cy="90" r="8" fill={cores.faixa} opacity="0.85" />
+      <circle cx="132" cy="96" r="6.5" fill={cores.detalhe} opacity="0.7" />
+      <circle cx="84" cy="160" r="7" fill={cores.detalhe} opacity="0.65" />
+      <circle cx="134" cy="158" r="9" fill={cores.faixa} opacity="0.8" />
+      {/* Shine */}
+      <ellipse
+        cx="90"
+        cy="78"
+        rx="6"
+        ry="12"
+        transform="rotate(24 90 78)"
+        fill="#FFFFFF"
+        opacity="0.75"
+      />
+    </g>
+  );
+}
+
+function BabyDetailsSvg() {
+  return (
+    <g>
+      {/* Cute baby curl on top of head */}
+      <path
+        d="M 106 54 Q 112 40 120 48 Q 124 54 116 56"
+        fill="none"
+        stroke="#F59E0B"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+      />
+      {/* Little baby pacifier */}
+      <circle cx="110" cy="126" r="6.5" fill="#38BDF8" stroke="#0284C7" strokeWidth="2" />
+      <circle cx="110" cy="126" r="2.8" fill="#BAE6FD" />
+    </g>
+  );
+}
+
+function TeenDetailsSvg({ tipo }: { tipo: TipoPet }) {
+  return (
+    <g>
+      {/* Cool sporty bandana around neck */}
+      <path
+        d="M 74 132 Q 110 148 146 132 L 122 152 L 110 143 L 98 152 Z"
+        fill={tipo === "gatinho" ? "#8B5CF6" : tipo === "dragaozinho" ? "#0EA5E9" : "#EF4444"}
+        stroke="#1E293B"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      {/* Cool tuft / star clip */}
+      <polygon
+        points="135,62 138,68 144,68 139,72 141,78 135,74 129,78 131,72 126,68 132,68"
+        fill="#FACC15"
+        stroke="#CA8A04"
+        strokeWidth="1.2"
+      />
+    </g>
+  );
+}
+
+function AdultDetailsSvg({ tipo }: { tipo: TipoPet }) {
+  return (
+    <g>
+      {/* Majestic golden star medal */}
+      <circle cx="110" cy="144" r="9.5" fill="#FACC15" stroke="#B45309" strokeWidth="2.2" />
+      <polygon
+        points="110,138 112,142 116,142 113,145 114,149 110,147 106,149 107,145 104,142 108,142"
+        fill="#FEF08A"
+      />
+      {/* Majestic sparkles */}
+      <circle cx="52" cy="70" r="3" fill="#FACC15" />
+      <circle cx="168" cy="68" r="3.5" fill="#FACC15" />
+      {tipo === "dragaozinho" && (
+        <polygon
+          points="110,36 105,50 115,50"
+          fill="#FACC15"
+          stroke="#B45309"
+          strokeWidth="1.5"
+        />
+      )}
+    </g>
+  );
+}
+
+function SickOverlaySvg() {
+  return (
+    <g>
+      {/* Blue cold/sweat droplet */}
+      <path
+        d="M 150 74 C 150 74 158 86 158 92 C 158 96.5 154.5 100 150 100 C 145.5 100 142 96.5 142 92 C 142 86 150 74 150 74 Z"
+        fill="#38BDF8"
+        stroke="#0284C7"
+        strokeWidth="2"
+      />
+      <ellipse cx="147.5" cy="91" rx="2" ry="3.5" fill="#E0F2FE" />
+      {/* Thermometer in mouth */}
+      <g transform="rotate(-22 125 122)">
+        <rect
+          x="112"
+          y="118"
+          width="32"
+          height="7"
+          rx="3.5"
+          fill="#FFFFFF"
+          stroke="#475569"
+          strokeWidth="2"
+        />
+        <rect x="116" y="120.5" width="22" height="2" rx="1" fill="#EF4444" />
+        <circle cx="142" cy="121.5" r="4.5" fill="#EF4444" stroke="#475569" strokeWidth="1.8" />
+      </g>
+    </g>
+  );
+}
+
+export function PoopSvg({ className = "w-10 h-10" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      className={className}
+      role="img"
+      aria-label="Cocozinho fofo"
+    >
+      {/* Stink lines */}
+      <path
+        d="M 22 16 Q 19 11 23 7"
+        fill="none"
+        stroke="#84CC16"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
+      <path
+        d="M 32 13 Q 29 8 33 4"
+        fill="none"
+        stroke="#84CC16"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
+      <path
+        d="M 42 16 Q 39 11 43 7"
+        fill="none"
+        stroke="#84CC16"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
+      {/* Cute swirl layers */}
+      <ellipse cx="32" cy="50" rx="22" ry="9" fill="#92400E" stroke="#451A03" strokeWidth="2.5" />
+      <ellipse cx="32" cy="39" rx="16" ry="8" fill="#B45309" stroke="#451A03" strokeWidth="2.5" />
+      <path
+        d="M 22 32 C 22 23 31 18 35 17 C 33 22 38 25 41 29 C 43 32 39 35 32 35 C 25 35 22 34 22 32 Z"
+        fill="#D97706"
+        stroke="#451A03"
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+      />
+      {/* Cute eyes on poop */}
+      <circle cx="27" cy="40" r="2.2" fill="#1E293B" />
+      <circle cx="37" cy="40" r="2.2" fill="#1E293B" />
+      <path
+        d="M 29 44 Q 32 47 35 44"
+        fill="none"
+        stroke="#1E293B"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

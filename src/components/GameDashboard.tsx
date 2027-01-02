@@ -29,13 +29,16 @@ import {
   VolumeX,
   Settings2,
   X,
+  Pill,
 } from "lucide-react";
 import { InstallAppButton } from "./PwaManager";
 import {
   BONUS_MESTRE_ESTACAO,
+  calcularProgressoEvolucao,
   COMIDAS_CATALOG,
   ESTACOES_CONFIG,
   ESTACOES_LISTA,
+  FASES_VIDA_CONFIG,
   getAcessoriosEquipados,
   getConquistaSecretaPorCodigo,
   getDataBrasilHoje,
@@ -48,6 +51,7 @@ import {
   type CodigoComida,
   type CodigoConquistaSecreta,
   type Estacao,
+  type FaseVida,
   type MissaoDefinicao,
   type PetGameState,
 } from "@/lib/game";
@@ -57,13 +61,17 @@ import {
   tocarSomAlimentar,
   tocarSomBanho,
   tocarSomBrincar,
+  tocarSomCarinhoOvo,
   tocarSomConquistaSecreta,
   tocarSomDormir,
   tocarSomEquipar,
+  tocarSomEvolucao,
+  tocarSomLimpar,
   tocarSomMoeda,
   tocarSomSubirNivel,
+  tocarSomVitamina,
 } from "@/lib/sound";
-import { PetSvg, type PetAnimacao } from "./PetSvg";
+import { PetSvg, PoopSvg, type PetAnimacao } from "./PetSvg";
 import {
   SeasonalAmbientOverlay,
   SeasonalStageBackdrop,
@@ -127,8 +135,11 @@ export function GameDashboard({
   const [bauDiarioAberto, setBauDiarioAberto] = useState(false);
   const [conquistaBanner, setConquistaBanner] =
     useState<CodigoConquistaSecreta | null>(null);
+  const [evolucaoBanner, setEvolucaoBanner] = useState<FaseVida | null>(null);
+  const [limpandoAnim, setLimpandoAnim] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const conquistaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const evolucaoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let ativo = true;
@@ -141,8 +152,46 @@ export function GameDashboard({
       ativo = false;
       if (timerRef.current) clearTimeout(timerRef.current);
       if (conquistaTimerRef.current) clearTimeout(conquistaTimerRef.current);
+      if (evolucaoTimerRef.current) clearTimeout(evolucaoTimerRef.current);
     };
   }, []);
+
+  function dispararEvolucao(novaFase?: FaseVida | null) {
+    if (!novaFase) return;
+    tocarSomEvolucao();
+    setAnimacao("evoluindo");
+    setEvolucaoBanner(novaFase);
+    if (evolucaoTimerRef.current) clearTimeout(evolucaoTimerRef.current);
+    evolucaoTimerRef.current = setTimeout(() => {
+      setEvolucaoBanner(null);
+      setAnimacao("idle");
+    }, 4500);
+  }
+
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      try {
+        const resp = await fetch(`/api/pet?id=${estado.perfil.id}`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (data.perfil && data.status) {
+          setEstado((prev) => ({
+            ...prev,
+            perfil: data.perfil,
+            status: data.status,
+            missoes: data.missoes ?? prev.missoes,
+            inventario: data.inventario ?? prev.inventario,
+          }));
+          if (data.evoluiuPara) {
+            dispararEvolucao(data.evoluiuPara);
+          }
+        }
+      } catch {
+        // ignore background sync errors
+      }
+    }, 180_000);
+    return () => clearInterval(interval);
+  }, [estado.perfil.id]);
 
   function notificarConquistasDesbloqueadas(novas?: CodigoConquistaSecreta[]) {
     if (!novas || novas.length === 0) return;
@@ -176,14 +225,27 @@ export function GameDashboard({
     100,
     Math.round((perfil.xp / xpNecessario) * 100)
   );
+  const evolucao = calcularProgressoEvolucao(perfil);
+  const faseInfo = FASES_VIDA_CONFIG[evolucao.faseAtual];
+  const proximaFaseInfo = evolucao.proximaFase
+    ? FASES_VIDA_CONFIG[evolucao.proximaFase]
+    : null;
 
   const precisaCuidado =
-    status.fome < 30 ||
-    status.energia < 25 ||
-    status.alegria < 30 ||
-    status.higiene < 30;
+    perfil.fase_vida !== "ovo" &&
+    (status.fome < 30 ||
+      status.energia < 25 ||
+      status.alegria < 30 ||
+      status.higiene < 30 ||
+      Boolean(status.esta_doente));
   const animacaoAtual: PetAnimacao =
-    animacao === "idle" && precisaCuidado ? "precisando" : animacao;
+    animacao === "evoluindo"
+      ? "evoluindo"
+      : animacao === "idle" && status.luz_apagada
+      ? "dormindo"
+      : animacao === "idle" && precisaCuidado
+      ? "precisando"
+      : animacao;
 
   function agendarRetornoIdle(duracaoMs = 3000) {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -210,14 +272,25 @@ export function GameDashboard({
       alimentar: "comendo",
       brincar: "feliz",
       dormir: "dormindo",
+      acordar: "feliz",
       banho: "banho",
+      limpar: "feliz",
+      vitamina: "feliz",
+      carinho_ovo: "feliz",
     };
     setAnimacao(mapaAnimacao[acao]);
+    if (acao === "limpar") {
+      setLimpandoAnim(true);
+      setTimeout(() => setLimpandoAnim(false), 1200);
+    }
 
     if (acao === "alimentar") tocarSomAlimentar();
     else if (acao === "banho") tocarSomBanho();
-    else if (acao === "brincar") tocarSomBrincar();
+    else if (acao === "brincar" || acao === "acordar") tocarSomBrincar();
     else if (acao === "dormir") tocarSomDormir();
+    else if (acao === "limpar") tocarSomLimpar();
+    else if (acao === "vitamina") tocarSomVitamina();
+    else if (acao === "carinho_ovo") tocarSomCarinhoOvo();
 
     try {
       const resp = await fetch("/api/pet/action", {
@@ -240,11 +313,15 @@ export function GameDashboard({
           moedas: data.moedasGanhas ?? 0,
           subiuNivel: Boolean(data.subiuNivel),
         });
-        if (data.subiuNivel) {
+        if (data.evoluiuPara) {
+          dispararEvolucao(data.evoluiuPara);
+        } else if (data.subiuNivel) {
           setTimeout(() => tocarSomSubirNivel(), 250);
+          agendarRetornoIdle(3000);
+        } else {
+          agendarRetornoIdle(acao === "dormir" ? 2000 : 2800);
         }
         notificarConquistasDesbloqueadas(data.novasConquistas);
-        agendarRetornoIdle(acao === "dormir" ? 3600 : 3000);
       } else {
         setReacao(data.error || "Ops! Tente novamente.");
         setAnimacao("idle");
@@ -637,15 +714,75 @@ export function GameDashboard({
           >
             {/* CENTER STAGE: Dynamic Seasonal SVG Landscape + Animated Pet */}
             <section
-              className={`relative overflow-hidden rounded-3xl border-4 border-white shadow-[0_12px_32px_rgba(15,23,42,0.12)] bg-gradient-to-b ${estacaoInfo.gradientePalco} px-3 pt-3 pb-3 flex-1 min-h-[210px] sm:min-h-[260px] flex flex-col items-center justify-between`}
+              className={`relative overflow-hidden rounded-3xl border-4 border-white shadow-[0_12px_32px_rgba(15,23,42,0.12)] bg-gradient-to-b ${estacaoInfo.gradientePalco} px-3 pt-2.5 pb-3 flex-1 min-h-[220px] sm:min-h-[270px] flex flex-col items-center justify-between`}
             >
               <SeasonalStageBackdrop estacao={perfil.estacao_atual} />
 
-              {/* Speech Bubble & Reward Toast */}
-              <div className="relative z-10 max-w-md w-full flex flex-col items-center">
+              {/* Night / Light Off Overlay when sleeping */}
+              {status.luz_apagada && (
+                <div className="pointer-events-none absolute inset-0 z-[5] bg-slate-950/65 backdrop-blur-[1px] transition-opacity duration-700">
+                  <div className="absolute top-3 right-6 text-3xl animate-pulse">
+                    🌙
+                  </div>
+                  <span className="absolute top-7 left-10 text-sm text-amber-200 animate-pulse">
+                    ✨
+                  </span>
+                  <span
+                    className="absolute top-14 left-24 text-xs text-sky-200 animate-pulse"
+                    style={{ animationDelay: "0.5s" }}
+                  >
+                    ⭐
+                  </span>
+                  <span
+                    className="absolute top-12 right-20 text-sm text-amber-100 animate-pulse"
+                    style={{ animationDelay: "1s" }}
+                  >
+                    ✨
+                  </span>
+                </div>
+              )}
+
+              {/* Evolution Celebration Banner */}
+              {evolucaoBanner && (
+                <div className="absolute inset-x-3 top-1/2 -translate-y-1/2 z-30 flex justify-center pointer-events-none">
+                  <div className="bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-amber-950 border-4 border-white rounded-3xl px-5 py-3 shadow-2xl text-center animate-bounce">
+                    <p className="font-display text-base sm:text-lg font-extrabold">
+                      {evolucaoBanner === "bebe"
+                        ? "🥚✨ O ovo chocou! Seu bichinho nasceu!"
+                        : `✨🎉 Seu bichinho evoluiu para ${FASES_VIDA_CONFIG[evolucaoBanner].nome}!`}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Age, Phase & Evolution Progress + Speech Bubble */}
+              <div className="relative z-10 max-w-md w-full flex flex-col items-center gap-1.5">
+                <div className="w-full flex items-center justify-between gap-2 bg-white/85 backdrop-blur-sm border border-white rounded-full px-3 py-1 shadow-xs">
+                  <span className="text-[11px] font-extrabold text-slate-700 truncate">
+                    {faseInfo.emoji} Idade: {evolucao.diasDeVida}{" "}
+                    {evolucao.diasDeVida === 1 ? "dia" : "dias"} • Fase:{" "}
+                    {faseInfo.nome}
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="w-16 sm:w-20 h-2 bg-slate-200 rounded-full overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-500 transition-all duration-500"
+                        style={{
+                          width: `${Math.max(8, evolucao.progressoPorcentagem)}%`,
+                        }}
+                      />
+                    </div>
+                    <span className="text-[10px] font-extrabold text-emerald-700 tabular-nums">
+                      {proximaFaseInfo
+                        ? `${evolucao.progressoPorcentagem}%`
+                        : "Máx!"}
+                    </span>
+                  </div>
+                </div>
+
                 {ganhoFlutuante &&
                   (ganhoFlutuante.xp > 0 || ganhoFlutuante.moedas > 0) && (
-                    <div className="mb-1.5 inline-flex items-center gap-2 bg-amber-400 text-amber-950 font-display font-bold text-xs sm:text-sm px-3 py-0.5 rounded-full shadow-md border border-amber-200 animate-bounce">
+                    <div className="inline-flex items-center gap-2 bg-amber-400 text-amber-950 font-display font-bold text-xs sm:text-sm px-3 py-0.5 rounded-full shadow-md border border-amber-200 animate-bounce">
                       <Sparkles className="w-3.5 h-3.5" />
                       {ganhoFlutuante.xp > 0 && (
                         <span>+{ganhoFlutuante.xp} XP</span>
@@ -656,21 +793,71 @@ export function GameDashboard({
                     </div>
                   )}
 
-                <div className="bg-white/95 backdrop-blur-sm border-2 border-white rounded-2xl px-3.5 py-2 shadow-sm text-center">
+                <div className="bg-white/95 backdrop-blur-sm border-2 border-white rounded-2xl px-3.5 py-1.5 shadow-sm text-center">
                   <p className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
                     {reacao}
                   </p>
                 </div>
               </div>
 
-              {/* Animated SVG Pet (Main Focus) */}
-              <div className="relative z-10 my-auto">
-                <PetSvg
-                  tipo={perfil.tipo_pet}
-                  animacao={animacaoAtual}
-                  acessoriosEquipados={acessoriosEquipados}
-                  className="w-40 h-40 sm:w-56 sm:h-56 drop-shadow-md"
-                />
+              {/* Animated SVG Pet + Clickable Poops on the Floor */}
+              <div className="relative z-10 my-auto flex items-end justify-center gap-2">
+                {perfil.fase_vida === "ovo" ? (
+                  <button
+                    type="button"
+                    disabled={ocupado}
+                    onClick={() => executarAcao("carinho_ovo")}
+                    title="Toque no ovo para dar carinho!"
+                    className="group relative cursor-pointer focus:outline-none"
+                  >
+                    <PetSvg
+                      tipo={perfil.tipo_pet}
+                      faseVida={perfil.fase_vida}
+                      estaDoente={status.esta_doente}
+                      animacao={animacaoAtual}
+                      acessoriosEquipados={acessoriosEquipados}
+                      className="w-40 h-40 sm:w-52 sm:h-52 drop-shadow-md transition-transform group-hover:scale-105"
+                    />
+                    <span className="block -mt-2 text-[11px] font-display font-bold bg-amber-100/95 text-amber-900 border border-amber-300 rounded-full px-2.5 py-0.5 shadow-xs">
+                      💛 Toque para dar carinho ({evolucao.progressoPorcentagem}%)
+                    </span>
+                  </button>
+                ) : (
+                  <PetSvg
+                    tipo={perfil.tipo_pet}
+                    faseVida={perfil.fase_vida}
+                    estaDoente={status.esta_doente}
+                    animacao={animacaoAtual}
+                    acessoriosEquipados={acessoriosEquipados}
+                    className="w-40 h-40 sm:w-52 sm:h-52 drop-shadow-md"
+                  />
+                )}
+
+                {/* Cute clickable poops on the floor */}
+                {status.cocozinhos > 0 && (
+                  <div className="flex flex-col sm:flex-row items-center gap-1 pb-3">
+                    {Array.from({ length: status.cocozinhos }).map((_, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        disabled={ocupado}
+                        onClick={() => executarAcao("limpar")}
+                        title="Toque para limpar!"
+                        className="cursor-pointer hover:scale-110 active:scale-90 transition-transform animate-bounce"
+                        style={{ animationDelay: `${idx * 0.2}s` }}
+                      >
+                        <PoopSvg className="w-9 h-9 sm:w-11 sm:h-11 drop-shadow" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Broom sparkle feedback when cleaning */}
+                {limpandoAnim && (
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20">
+                    <span className="text-4xl animate-bounce">🧹✨</span>
+                  </div>
+                )}
               </div>
 
               {/* Special Foods Quick Backpack Pill (Bottom-Left Corner if any) */}
@@ -776,39 +963,88 @@ export function GameDashboard({
               </div>
             </section>
 
+            {/* URGENT TAMAGOTCHI ALERTS: Vitamin & Clean Poop */}
+            {(status.esta_doente || status.cocozinhos > 0) && (
+              <section className="shrink-0 flex flex-wrap items-center justify-center gap-2">
+                {status.esta_doente && (
+                  <button
+                    type="button"
+                    disabled={ocupado}
+                    onClick={() => executarAcao("vitamina")}
+                    className="flex-1 min-w-[150px] inline-flex items-center justify-center gap-2 bg-rose-500 hover:bg-rose-600 text-white font-display font-bold text-sm px-4 py-2.5 rounded-2xl border-b-4 border-rose-700 shadow-md animate-pulse cursor-pointer"
+                  >
+                    <Pill className="w-5 h-5" />
+                    <span>Dar Vitamina! 💊</span>
+                  </button>
+                )}
+                {status.cocozinhos > 0 && (
+                  <button
+                    type="button"
+                    disabled={ocupado}
+                    onClick={() => executarAcao("limpar")}
+                    className="flex-1 min-w-[150px] inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-white font-display font-bold text-sm px-4 py-2.5 rounded-2xl border-b-4 border-amber-700 shadow-md cursor-pointer"
+                  >
+                    <span>🧹 Limpar ({status.cocozinhos})</span>
+                  </button>
+                )}
+              </section>
+            )}
+
             {/* 4 BIG TACTILE 3D CARE BUTTONS */}
             <section className="shrink-0 grid grid-cols-4 gap-2 sm:gap-3">
               <ActionButton
-                titulo="Alimentar"
-                subtitulo="+15 XP"
+                titulo={perfil.fase_vida === "ovo" ? "Carinho" : "Alimentar"}
+                subtitulo={perfil.fase_vida === "ovo" ? "+Carinho" : "+15 XP"}
                 cor="bg-orange-400 hover:bg-orange-500 border-orange-600"
                 icone={<Utensils className="w-6 h-6 sm:w-7 sm:h-7" />}
                 disabled={ocupado}
-                onClick={() => executarAcao("alimentar")}
+                onClick={() =>
+                  executarAcao(
+                    perfil.fase_vida === "ovo" ? "carinho_ovo" : "alimentar"
+                  )
+                }
               />
               <ActionButton
                 titulo="Brincar"
-                subtitulo="+25 XP"
+                subtitulo={perfil.fase_vida === "ovo" ? "+Carinho" : "+25 XP"}
                 cor="bg-pink-500 hover:bg-pink-600 border-pink-700"
                 icone={<Gamepad2 className="w-6 h-6 sm:w-7 sm:h-7" />}
                 disabled={ocupado}
-                onClick={() => executarAcao("brincar")}
+                onClick={() =>
+                  executarAcao(
+                    perfil.fase_vida === "ovo" ? "carinho_ovo" : "brincar"
+                  )
+                }
               />
               <ActionButton
-                titulo="Dormir"
-                subtitulo="+12 XP"
-                cor="bg-indigo-500 hover:bg-indigo-600 border-indigo-700"
-                icone={<Moon className="w-6 h-6 sm:w-7 sm:h-7" />}
-                disabled={ocupado}
-                onClick={() => executarAcao("dormir")}
+                titulo={status.luz_apagada ? "Acordar" : "Dormir"}
+                subtitulo={status.luz_apagada ? "Acender luz" : "Apagar luz"}
+                cor={
+                  status.luz_apagada
+                    ? "bg-amber-500 hover:bg-amber-600 border-amber-700"
+                    : "bg-indigo-500 hover:bg-indigo-600 border-indigo-700"
+                }
+                icone={
+                  status.luz_apagada ? (
+                    <Sun className="w-6 h-6 sm:w-7 sm:h-7" />
+                  ) : (
+                    <Moon className="w-6 h-6 sm:w-7 sm:h-7" />
+                  )
+                }
+                disabled={ocupado || perfil.fase_vida === "ovo"}
+                onClick={() =>
+                  executarAcao(status.luz_apagada ? "acordar" : "dormir")
+                }
               />
               <ActionButton
-                titulo="Banho"
-                subtitulo="+15 XP"
+                titulo={status.cocozinhos > 0 ? "Limpar" : "Banho"}
+                subtitulo={status.cocozinhos > 0 ? "Limpar tudo" : "+15 XP"}
                 cor="bg-cyan-500 hover:bg-cyan-600 border-cyan-700"
                 icone={<Droplets className="w-6 h-6 sm:w-7 sm:h-7" />}
-                disabled={ocupado}
-                onClick={() => executarAcao("banho")}
+                disabled={ocupado || perfil.fase_vida === "ovo"}
+                onClick={() =>
+                  executarAcao(status.cocozinhos > 0 ? "limpar" : "banho")
+                }
               />
             </section>
           </div>

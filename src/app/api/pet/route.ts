@@ -6,7 +6,9 @@ import {
 } from "@/lib/db";
 import {
   calcularDecaimento,
+  calcularProgressoEvolucao,
   type Estacao,
+  type FaseVida,
   type TipoPet,
 } from "@/lib/game";
 
@@ -39,19 +41,56 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const decaimento = calcularDecaimento(estado.status);
-    if (decaimento.mudou) {
-      await salvarEstadoPet(estado.perfil, decaimento.status);
+    const decaimento = calcularDecaimento(
+      estado.status,
+      Date.now(),
+      estado.perfil.fase_vida
+    );
+
+    let perfilAtualizado = estado.perfil;
+    let statusAtualizado = decaimento.mudou ? decaimento.status : estado.status;
+    let precisaSalvar = decaimento.mudou;
+
+    if (decaimento.horasCuidadoGanhas > 0) {
+      perfilAtualizado = {
+        ...perfilAtualizado,
+        horas_bem_cuidado: Number(
+          (
+            (perfilAtualizado.horas_bem_cuidado || 0) +
+            decaimento.horasCuidadoGanhas
+          ).toFixed(4)
+        ),
+      };
+      precisaSalvar = true;
+    }
+
+    let evoluiuPara: FaseVida | null = null;
+    const prog = calcularProgressoEvolucao(perfilAtualizado);
+    if (prog.podeEvoluir && prog.proximaFase) {
+      evoluiuPara = prog.proximaFase;
+      perfilAtualizado = {
+        ...perfilAtualizado,
+        fase_vida: prog.proximaFase,
+      };
+      precisaSalvar = true;
+    }
+
+    if (precisaSalvar) {
+      await salvarEstadoPet(perfilAtualizado, statusAtualizado);
       return Response.json({
-        perfil: estado.perfil,
-        status: decaimento.status,
+        perfil: perfilAtualizado,
+        status: statusAtualizado,
         missoes: estado.missoes,
         inventario: estado.inventario,
         recordeCorrida: estado.recordeCorrida,
+        evoluiuPara,
       });
     }
 
-    return Response.json(estado);
+    return Response.json({
+      ...estado,
+      evoluiuPara: null,
+    });
   } catch (error) {
     console.error("Erro ao buscar pet:", error);
     return Response.json(
