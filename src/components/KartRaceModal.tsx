@@ -2,9 +2,11 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ArrowRight,
   ChevronLeft,
   ChevronRight,
   Coins,
+  Crown,
   Flag,
   Heart,
   Play,
@@ -18,6 +20,7 @@ import {
 } from "lucide-react";
 import {
   ESTACOES_CONFIG,
+  PREMIO_CAMPEONATO_MOEDAS,
   type CodigoAcessorio,
   type Estacao,
   type ItemInventario,
@@ -31,12 +34,16 @@ import {
   atualizarMotorCorrida,
   iniciarMotorCorrida,
   pararMotorCorrida,
+  tocarSomBandeiradaEtapa,
   tocarSomBatidaCorrida,
   tocarSomChegadaCorrida,
+  tocarSomFanfarraCampeonato,
   tocarSomLargadaCorrida,
   tocarSomMoedaCorrida,
   tocarSomTurboCorrida,
 } from "@/lib/sound";
+import { PetSvg } from "./PetSvg";
+import { Taca4EstacoesSvg } from "./TrophyRoomPanel";
 
 export interface RaceFinishPayload {
   perfil: PerfilJogador;
@@ -61,7 +68,41 @@ interface KartRaceModalProps {
   onFechar: () => void;
 }
 
-type RacePhase = "pronto" | "contagem" | "correndo" | "salvando" | "chegada";
+type RaceMode = "livre" | "campeonato";
+
+type RacePhase =
+  | "pronto"
+  | "contagem"
+  | "correndo"
+  | "intervalo"
+  | "salvando"
+  | "chegada"
+  | "podio"
+  | "campeonato_falhou";
+
+interface ChampionshipStageConfig {
+  estacao: Estacao;
+  goalZ: number;
+  baseSpeed: number;
+  spawnScale: number;
+}
+
+const CHAMPIONSHIP_STAGES: ChampionshipStageConfig[] = [
+  { estacao: "primavera", goalZ: 1350, baseSpeed: 34, spawnScale: 1.0 },
+  { estacao: "verao", goalZ: 1450, baseSpeed: 38, spawnScale: 0.92 },
+  { estacao: "outono", goalZ: 1550, baseSpeed: 42, spawnScale: 0.85 },
+  { estacao: "inverno", goalZ: 1650, baseSpeed: 46, spawnScale: 0.78 },
+];
+
+const CONFETTI_PIECES = Array.from({ length: 30 }, (_, idx) => ({
+  id: idx,
+  left: `${(idx * 3.4 + (idx % 3) * 2) % 98}%`,
+  delay: `${(idx % 7) * 0.28}s`,
+  duration: `${2.2 + (idx % 5) * 0.35}s`,
+  color: ["#facc15", "#f43f5e", "#38bdf8", "#4ade80", "#a855f7", "#fb923c"][
+    idx % 6
+  ],
+}));
 
 interface TrackEntity {
   id: number;
@@ -103,6 +144,8 @@ interface RaceHudSnapshot {
   turboCharges: number;
   turboActive: boolean;
   speedKmh: number;
+  stageProgress: number;
+  stageRemainingMeters: number;
 }
 
 const SEASON_THEMES: Record<
@@ -197,8 +240,14 @@ export function KartRaceModal({
   onCorridaFinalizada,
   onFechar,
 }: KartRaceModalProps) {
-  const estacao = perfil.estacao_atual;
-  const estacaoCfg = ESTACOES_CONFIG[estacao];
+  const [raceMode, setRaceMode] = useState<RaceMode>("livre");
+  const [stageIndex, setStageIndex] = useState<number>(0);
+
+  const estacaoAtiva: Estacao =
+    raceMode === "campeonato"
+      ? CHAMPIONSHIP_STAGES[stageIndex].estacao
+      : perfil.estacao_atual;
+  const estacaoCfg = ESTACOES_CONFIG[estacaoAtiva];
 
   const [phase, setPhase] = useState<RacePhase>("pronto");
   const [countdownText, setCountdownText] = useState<string>("3");
@@ -210,6 +259,8 @@ export function KartRaceModal({
     turboCharges: 1,
     turboActive: false,
     speedKmh: 0,
+    stageProgress: 0,
+    stageRemainingMeters: 0,
   });
   const [finishResult, setFinishResult] = useState<{
     pontuacao: number;
@@ -219,6 +270,10 @@ export function KartRaceModal({
     xpGanho: number;
     moedasGanhas: number;
     subiuNivel: boolean;
+    modo: RaceMode;
+    campeonatoVencido: boolean;
+    etapaAlcancada: number;
+    campeonatosVencidosTotal?: number;
     erro?: string;
   } | null>(null);
 
@@ -236,6 +291,10 @@ export function KartRaceModal({
   // Mutable live game state for 60fps loop
   const gameRef = useRef({
     running: false,
+    mode: "livre" as RaceMode,
+    stageIndex: 0,
+    stageGoalZ: 0,
+    totalDistance: 0,
     worldZ: 0,
     playerX: 0, // -1 to +1
     steerVel: 0,
@@ -259,9 +318,22 @@ export function KartRaceModal({
   });
 
   const finalizarCorrida = useCallback(
-    async (finalScore: number, finalDistance: number, finalCoins: number) => {
+    async (
+      finalScore: number,
+      finalDistance: number,
+      finalCoins: number,
+      mode: RaceMode,
+      campeonatoVencido: boolean,
+      etapaAlcancada: number
+    ) => {
       pararMotorCorrida();
       setPhase("salvando");
+
+      const stageEstacao =
+        mode === "campeonato"
+          ? CHAMPIONSHIP_STAGES[Math.max(0, Math.min(3, etapaAlcancada - 1))]
+              .estacao
+          : perfil.estacao_atual;
 
       try {
         const resp = await fetch("/api/pet/race", {
@@ -272,7 +344,10 @@ export function KartRaceModal({
             pontuacao: finalScore,
             distancia: finalDistance,
             moedasColetadas: finalCoins,
-            estacao,
+            estacao: stageEstacao,
+            modo: mode,
+            campeonatoVencido,
+            etapaAlcancada,
           }),
         });
         const data = await resp.json();
@@ -280,7 +355,11 @@ export function KartRaceModal({
         if (resp.ok && data.perfil) {
           const payload = data as RaceFinishPayload;
           onCorridaFinalizada(payload);
-          tocarSomChegadaCorrida(payload.novoRecorde);
+          if (mode === "campeonato" && campeonatoVencido) {
+            tocarSomFanfarraCampeonato();
+          } else {
+            tocarSomChegadaCorrida(payload.novoRecorde);
+          }
           setFinishResult({
             pontuacao: finalScore,
             distancia: finalDistance,
@@ -289,6 +368,11 @@ export function KartRaceModal({
             xpGanho: payload.xpGanho,
             moedasGanhas: payload.moedasGanhas,
             subiuNivel: payload.subiuNivel,
+            modo: mode,
+            campeonatoVencido,
+            etapaAlcancada,
+            campeonatosVencidosTotal:
+              payload.recordeCorrida?.campeonatos_vencidos,
           });
         } else {
           setFinishResult({
@@ -299,6 +383,9 @@ export function KartRaceModal({
             xpGanho: 0,
             moedasGanhas: 0,
             subiuNivel: false,
+            modo: mode,
+            campeonatoVencido,
+            etapaAlcancada,
             erro: data.error || "Não foi possível salvar no banco.",
           });
         }
@@ -311,13 +398,25 @@ export function KartRaceModal({
           xpGanho: 0,
           moedasGanhas: 0,
           subiuNivel: false,
+          modo: mode,
+          campeonatoVencido,
+          etapaAlcancada,
           erro: "Sem conexão agora para salvar as recompensas.",
         });
       }
 
-      setPhase("chegada");
+      if (mode === "campeonato") {
+        setPhase(campeonatoVencido ? "podio" : "campeonato_falhou");
+      } else {
+        setPhase("chegada");
+      }
     },
-    [estacao, onCorridaFinalizada, perfil.id, recordeAtual.melhor_pontuacao]
+    [
+      onCorridaFinalizada,
+      perfil.estacao_atual,
+      perfil.id,
+      recordeAtual.melhor_pontuacao,
+    ]
   );
 
   const ativarTurbo = useCallback(() => {
@@ -332,39 +431,28 @@ export function KartRaceModal({
     }
   }, []);
 
-  const iniciarLargada = useCallback(() => {
+  const seedStageEnvironment = useCallback((est: Estacao) => {
     const g = gameRef.current;
-    g.running = false;
-    g.worldZ = 0;
-    g.playerX = 0;
-    g.steerVel = 0;
-    g.speed = 34;
-    g.hearts = 3;
-    g.score = 0;
-    g.coins = 0;
-    g.turboCharges = 1;
-    g.turboTimer = 0;
-    g.invincibleTimer = 0;
-    g.spinTimer = 0;
-    g.nextEntityZ = 38;
-    g.nextSceneryZ = 6;
-    g.entities = [];
     g.scenery = [];
-    g.popup = null;
-    g.checkpointShown = 0;
-    g.elapsed = 0;
-
-    // Seed initial scenery
     for (let z = 6; z < 110; z += 9) {
       g.scenery.push(
-        { worldZ: z, side: -1, offset: 1.25 + Math.random() * 0.9, variant: Math.floor(Math.random() * 3) },
-        { worldZ: z + 4, side: 1, offset: 1.25 + Math.random() * 0.9, variant: Math.floor(Math.random() * 3) }
+        {
+          worldZ: z,
+          side: -1,
+          offset: 1.25 + Math.random() * 0.9,
+          variant: Math.floor(Math.random() * 3),
+        },
+        {
+          worldZ: z + 4,
+          side: 1,
+          offset: 1.25 + Math.random() * 0.9,
+          variant: Math.floor(Math.random() * 3),
+        }
       );
       g.nextSceneryZ = z + 9;
     }
 
-    // Seed ambient seasonal particles
-    const theme = SEASON_THEMES[estacao];
+    const theme = SEASON_THEMES[est];
     g.particles = Array.from({ length: 28 }, () => ({
       x: Math.random(),
       y: Math.random(),
@@ -377,19 +465,104 @@ export function KartRaceModal({
           Math.floor(Math.random() * theme.particleColors.length)
         ],
     }));
+  }, []);
 
-    setFinishResult(null);
+  const iniciarLargada = useCallback(
+    (mode: RaceMode = "livre") => {
+      const g = gameRef.current;
+      const firstStage = CHAMPIONSHIP_STAGES[0];
+      const estInicial: Estacao =
+        mode === "campeonato" ? firstStage.estacao : perfil.estacao_atual;
+
+      setRaceMode(mode);
+      setStageIndex(0);
+
+      g.running = false;
+      g.mode = mode;
+      g.stageIndex = 0;
+      g.stageGoalZ = mode === "campeonato" ? firstStage.goalZ : 0;
+      g.totalDistance = 0;
+      g.worldZ = 0;
+      g.playerX = 0;
+      g.steerVel = 0;
+      g.speed = mode === "campeonato" ? firstStage.baseSpeed : 34;
+      g.hearts = 3;
+      g.score = 0;
+      g.coins = 0;
+      g.turboCharges = 1;
+      g.turboTimer = 0;
+      g.invincibleTimer = 0;
+      g.spinTimer = 0;
+      g.nextEntityZ = 38;
+      g.nextSceneryZ = 6;
+      g.entities = [];
+      g.popup = null;
+      g.checkpointShown = 0;
+      g.elapsed = 0;
+
+      seedStageEnvironment(estInicial);
+
+      setFinishResult(null);
+      setHud({
+        hearts: 3,
+        score: 0,
+        distance: 0,
+        coins: 0,
+        turboCharges: 1,
+        turboActive: false,
+        speedKmh: 0,
+        stageProgress: 0,
+        stageRemainingMeters:
+          mode === "campeonato" ? Math.round(firstStage.goalZ * 2.2) : 0,
+      });
+      setPhase("contagem");
+    },
+    [perfil.estacao_atual, seedStageEnvironment]
+  );
+
+  const avancarProximaEtapa = useCallback(() => {
+    const g = gameRef.current;
+    const nextIdx = Math.min(3, g.stageIndex + 1);
+    const nextStage = CHAMPIONSHIP_STAGES[nextIdx];
+
+    setStageIndex(nextIdx);
+    g.running = false;
+    g.stageIndex = nextIdx;
+    g.stageGoalZ = nextStage.goalZ;
+    g.worldZ = 0;
+    g.playerX = 0;
+    g.steerVel = 0;
+    g.speed = nextStage.baseSpeed;
+    g.hearts = Math.min(3, g.hearts + 1);
+    g.turboCharges = Math.max(1, g.turboCharges);
+    g.turboTimer = 0;
+    g.invincibleTimer = 0;
+    g.spinTimer = 0;
+    g.nextEntityZ = 38;
+    g.nextSceneryZ = 6;
+    g.entities = [];
+    g.popup = {
+      text: `${ESTACOES_CONFIG[nextStage.estacao].emoji} Etapa ${nextIdx + 1}/4!`,
+      color: "#fde047",
+      ttl: 1.5,
+    };
+    g.elapsed = 0;
+
+    seedStageEnvironment(nextStage.estacao);
+
     setHud({
-      hearts: 3,
-      score: 0,
-      distance: 0,
-      coins: 0,
-      turboCharges: 1,
+      hearts: g.hearts,
+      score: Math.round(g.score),
+      distance: g.totalDistance,
+      coins: g.coins,
+      turboCharges: g.turboCharges,
       turboActive: false,
       speedKmh: 0,
+      stageProgress: 0,
+      stageRemainingMeters: Math.round(nextStage.goalZ * 2.2),
     });
     setPhase("contagem");
-  }, [estacao]);
+  }, [seedStageEnvironment]);
 
   // Countdown timer effect
   useEffect(() => {
@@ -520,8 +693,13 @@ export function KartRaceModal({
           if (g.popup.ttl <= 0) g.popup = null;
         }
 
-        // Progressive speed (kid-friendly start, ramps up smoothly)
-        const baseTargetSpeed = Math.min(72, 34 + g.elapsed * 0.65);
+        // Progressive speed (kid-friendly start, ramps up smoothly; championship scales slightly per stage)
+        const stageCfg = CHAMPIONSHIP_STAGES[g.stageIndex] ?? CHAMPIONSHIP_STAGES[0];
+        const baseStartSpeed = g.mode === "campeonato" ? stageCfg.baseSpeed : 34;
+        const baseTargetSpeed = Math.min(
+          g.mode === "campeonato" ? stageCfg.baseSpeed + 26 : 72,
+          baseStartSpeed + g.elapsed * 0.6
+        );
         const targetSpeed =
           g.spinTimer > 0
             ? 14
@@ -551,10 +729,46 @@ export function KartRaceModal({
         // Update retro motor sound
         atualizarMotorCorrida((g.speed - 20) / 55, g.turboTimer > 0);
 
-        // Milestone celebration every 500m
-        const distMeters = Math.floor(g.worldZ * 2.2);
+        // Check Championship stage finish line
+        if (g.mode === "campeonato" && g.worldZ >= g.stageGoalZ) {
+          g.running = false;
+          pararMotorCorrida();
+          const stageDist = Math.round(g.stageGoalZ * 2.2);
+          g.totalDistance += stageDist;
+          const finalScore = Math.round(g.score);
+          const finalCoins = g.coins;
+
+          if (g.stageIndex < 3) {
+            tocarSomBandeiradaEtapa();
+            setHud({
+              hearts: Math.min(3, g.hearts + 1),
+              score: finalScore,
+              distance: g.totalDistance,
+              coins: finalCoins,
+              turboCharges: g.turboCharges,
+              turboActive: false,
+              speedKmh: 0,
+              stageProgress: 100,
+              stageRemainingMeters: 0,
+            });
+            setPhase("intervalo");
+          } else {
+            void finalizarCorrida(
+              finalScore,
+              g.totalDistance,
+              finalCoins,
+              "campeonato",
+              true,
+              4
+            );
+          }
+          return;
+        }
+
+        // Milestone celebration every 500m (free race)
+        const distMeters = g.totalDistance + Math.floor(g.worldZ * 2.2);
         const milestone = Math.floor(distMeters / 500);
-        if (milestone > g.checkpointShown && milestone > 0) {
+        if (g.mode === "livre" && milestone > g.checkpointShown && milestone > 0) {
           g.checkpointShown = milestone;
           g.score += 50;
           g.popup = {
@@ -585,7 +799,13 @@ export function KartRaceModal({
         g.scenery = g.scenery.filter((s) => s.worldZ > g.worldZ - 6);
 
         // Spawn track entities (coins, turbo, rivals, obstacles)
-        while (g.nextEntityZ < g.worldZ + 115) {
+        // Stop spawning obstacles right before the championship finish line
+        const maxEntitySpawnZ =
+          g.mode === "campeonato" ? g.stageGoalZ - 18 : Infinity;
+        const spawnScale =
+          g.mode === "campeonato" ? stageCfg.spawnScale : 1.0;
+
+        while (g.nextEntityZ < Math.min(g.worldZ + 115, maxEntitySpawnZ)) {
           const roll = Math.random();
           const lanes = [-0.62, -0.22, 0.22, 0.62];
           const lane = lanes[Math.floor(Math.random() * lanes.length)];
@@ -603,7 +823,7 @@ export function KartRaceModal({
                 collected: false,
               });
             }
-            g.nextEntityZ += 16;
+            g.nextEntityZ += 16 * spawnScale;
           } else if (roll < 0.47) {
             // Turbo star/box
             g.entities.push({
@@ -614,7 +834,7 @@ export function KartRaceModal({
               variant: 0,
               collected: false,
             });
-            g.nextEntityZ += 18;
+            g.nextEntityZ += 18 * spawnScale;
           } else if (roll < 0.74) {
             // Slow rival kart
             g.entities.push({
@@ -625,7 +845,7 @@ export function KartRaceModal({
               variant: Math.floor(Math.random() * 3),
               collected: false,
             });
-            g.nextEntityZ += Math.max(15, 24 - g.elapsed * 0.14);
+            g.nextEntityZ += Math.max(13, (24 - g.elapsed * 0.14) * spawnScale);
           } else {
             // Seasonal obstacle
             g.entities.push({
@@ -636,7 +856,7 @@ export function KartRaceModal({
               variant: Math.floor(Math.random() * 2),
               collected: false,
             });
-            g.nextEntityZ += Math.max(14, 22 - g.elapsed * 0.12);
+            g.nextEntityZ += Math.max(12, (22 - g.elapsed * 0.12) * spawnScale);
           }
         }
 
@@ -692,8 +912,13 @@ export function KartRaceModal({
                 if (g.hearts <= 0) {
                   g.running = false;
                   const finalScore = Math.round(g.score);
-                  const finalDistance = Math.round(g.worldZ * 2.2);
+                  const finalDistance =
+                    g.totalDistance + Math.round(g.worldZ * 2.2);
                   const finalCoins = g.coins;
+                  const stageProgress =
+                    g.mode === "campeonato" && g.stageGoalZ > 0
+                      ? Math.min(100, Math.round((g.worldZ / g.stageGoalZ) * 100))
+                      : 0;
                   setHud({
                     hearts: 0,
                     score: finalScore,
@@ -702,8 +927,20 @@ export function KartRaceModal({
                     turboCharges: g.turboCharges,
                     turboActive: false,
                     speedKmh: 0,
+                    stageProgress,
+                    stageRemainingMeters:
+                      g.mode === "campeonato"
+                        ? Math.max(0, Math.round((g.stageGoalZ - g.worldZ) * 2.2))
+                        : 0,
                   });
-                  void finalizarCorrida(finalScore, finalDistance, finalCoins);
+                  void finalizarCorrida(
+                    finalScore,
+                    finalDistance,
+                    finalCoins,
+                    g.mode,
+                    false,
+                    g.stageIndex + 1
+                  );
                   return;
                 }
               }
@@ -732,24 +969,38 @@ export function KartRaceModal({
         hudTick += dt;
         if (hudTick >= 0.08) {
           hudTick = 0;
+          const stageProgress =
+            g.mode === "campeonato" && g.stageGoalZ > 0
+              ? Math.min(100, Math.round((g.worldZ / g.stageGoalZ) * 100))
+              : 0;
           setHud({
             hearts: g.hearts,
             score: Math.round(g.score),
-            distance: Math.round(g.worldZ * 2.2),
+            distance: g.totalDistance + Math.round(g.worldZ * 2.2),
             coins: g.coins,
             turboCharges: g.turboCharges,
             turboActive: g.turboTimer > 0,
             speedKmh: Math.round(g.speed * 2.1),
+            stageProgress,
+            stageRemainingMeters:
+              g.mode === "campeonato"
+                ? Math.max(0, Math.round((g.stageGoalZ - g.worldZ) * 2.2))
+                : 0,
           });
         }
       }
 
       // Render frame
+      const frameEstacao: Estacao =
+        g.mode === "campeonato"
+          ? CHAMPIONSHIP_STAGES[g.stageIndex]?.estacao ?? estacaoAtiva
+          : estacaoAtiva;
+
       drawRaceFrame(
         ctx,
         w,
         h,
-        estacao,
+        frameEstacao,
         perfil.tipo_pet,
         acessoriosEquipados,
         g,
@@ -765,7 +1016,7 @@ export function KartRaceModal({
         cancelAnimationFrame(rafRef.current);
       }
     };
-  }, [acessoriosEquipados, estacao, finalizarCorrida, perfil.tipo_pet, phase]);
+  }, [acessoriosEquipados, estacaoAtiva, finalizarCorrida, perfil.tipo_pet, phase]);
 
   // Touch drag steering directly on canvas
   function handleCanvasPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -799,10 +1050,15 @@ export function KartRaceModal({
           <span className="text-lg shrink-0">{estacaoCfg.emoji}</span>
           <div className="min-w-0">
             <h2 className="font-display font-bold text-sm sm:text-base text-white truncate leading-tight">
-              Kart da {estacaoCfg.nome}
+              {raceMode === "campeonato" && phase !== "pronto"
+                ? `🏆 Copa 4 Estações • Etapa ${stageIndex + 1}/4 (${estacaoCfg.nome})`
+                : `Kart da ${estacaoCfg.nome}`}
             </h2>
             <p className="text-[11px] font-bold text-amber-300 truncate">
               🏆 Recorde: {recordeAtual.melhor_pontuacao} pts ({recordeAtual.melhor_distancia}m)
+              {(recordeAtual.campeonatos_vencidos ?? 0) > 0
+                ? ` • ${recordeAtual.campeonatos_vencidos}x Campeão`
+                : ""}
             </p>
           </div>
         </div>
@@ -848,35 +1104,65 @@ export function KartRaceModal({
 
         {/* Live HUD Overlay during Countdown & Race */}
         {(phase === "correndo" || phase === "contagem") && (
-          <div className="pointer-events-none absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-2 z-10">
-            {/* Hearts + Speed */}
-            <div className="bg-slate-900/75 backdrop-blur-sm border border-white/20 rounded-2xl px-3 py-1.5 flex items-center gap-2 shadow-lg">
-              <div className="flex items-center gap-1">
-                {[0, 1, 2].map((idx) => (
-                  <Heart
-                    key={idx}
-                    className={`w-5 h-5 transition-transform ${
-                      idx < hud.hearts
-                        ? "text-rose-500 fill-rose-500 scale-100"
-                        : "text-slate-600 scale-90"
-                    }`}
-                  />
-                ))}
+          <div className="pointer-events-none absolute top-2.5 left-2.5 right-2.5 flex flex-col gap-2 z-10">
+            <div className="flex items-start justify-between gap-2">
+              {/* Hearts + Speed */}
+              <div className="bg-slate-900/75 backdrop-blur-sm border border-white/20 rounded-2xl px-3 py-1.5 flex items-center gap-2 shadow-lg">
+                <div className="flex items-center gap-1">
+                  {[0, 1, 2].map((idx) => (
+                    <Heart
+                      key={idx}
+                      className={`w-5 h-5 transition-transform ${
+                        idx < hud.hearts
+                          ? "text-rose-500 fill-rose-500 scale-100"
+                          : "text-slate-600 scale-90"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="text-xs font-extrabold text-sky-300 border-l border-white/15 pl-2">
+                  {hud.speedKmh} km/h
+                </span>
               </div>
-              <span className="text-xs font-extrabold text-sky-300 border-l border-white/15 pl-2">
-                {hud.speedKmh} km/h
-              </span>
+
+              {/* Score, Distance & Coins */}
+              <div className="bg-slate-900/75 backdrop-blur-sm border border-white/20 rounded-2xl px-3 py-1.5 flex items-center gap-3 shadow-lg text-xs sm:text-sm font-display font-bold text-white">
+                <span>{hud.distance}m</span>
+                <span className="text-amber-300 flex items-center gap-1">
+                  <Coins className="w-4 h-4 text-amber-400" />
+                  {hud.coins}
+                </span>
+                <span className="text-emerald-300">{hud.score} pts</span>
+              </div>
             </div>
 
-            {/* Score, Distance & Coins */}
-            <div className="bg-slate-900/75 backdrop-blur-sm border border-white/20 rounded-2xl px-3 py-1.5 flex items-center gap-3 shadow-lg text-xs sm:text-sm font-display font-bold text-white">
-              <span>{hud.distance}m</span>
-              <span className="text-amber-300 flex items-center gap-1">
-                <Coins className="w-4 h-4 text-amber-400" />
-                {hud.coins}
-              </span>
-              <span className="text-emerald-300">{hud.score} pts</span>
-            </div>
+            {/* Championship Stage Progress Bar */}
+            {raceMode === "campeonato" && (
+              <div className="bg-slate-900/80 backdrop-blur-sm border border-amber-300/40 rounded-2xl px-3 py-1.5 shadow-lg">
+                <div className="flex items-center justify-between text-[11px] font-extrabold text-white mb-1">
+                  <span className="flex items-center gap-1">
+                    <span>{estacaoCfg.emoji}</span>
+                    <span>
+                      Etapa {stageIndex + 1}/4: {estacaoCfg.nome}
+                    </span>
+                  </span>
+                  <span className="text-amber-300 flex items-center gap-1">
+                    <Flag className="w-3 h-3" />
+                    <span>
+                      {hud.stageRemainingMeters > 0
+                        ? `Faltam ${hud.stageRemainingMeters}m`
+                        : "Chegada!"}
+                    </span>
+                  </span>
+                </div>
+                <div className="w-full h-2.5 bg-slate-700/90 rounded-full overflow-hidden border border-white/15">
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-400 via-yellow-300 to-emerald-400 rounded-full transition-all duration-100"
+                    style={{ width: `${Math.max(3, hud.stageProgress)}%` }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -891,51 +1177,137 @@ export function KartRaceModal({
           </div>
         )}
 
-        {/* Ready / Start Screen */}
+        {/* Ready / Start Screen (Mode Selection) */}
         {phase === "pronto" && (
-          <div className="absolute inset-0 bg-gradient-to-b from-sky-900/90 via-indigo-950/95 to-slate-950 flex items-center justify-center p-4 z-20">
-            <div className="w-full max-w-md bg-white rounded-[2rem] border-4 border-amber-300 shadow-2xl p-5 sm:p-6 text-center space-y-4">
+          <div className="absolute inset-0 bg-gradient-to-b from-sky-900/90 via-indigo-950/95 to-slate-950 flex items-center justify-center p-3 sm:p-4 z-20 overflow-y-auto">
+            <div className="w-full max-w-md bg-white rounded-[2rem] border-4 border-amber-300 shadow-2xl p-4 sm:p-6 text-center space-y-3.5 my-auto">
               <div className="inline-flex items-center gap-2 bg-amber-100 text-amber-900 font-display font-bold text-xs px-3 py-1 rounded-full border border-amber-300">
-                <span>{estacaoCfg.emoji}</span>
-                <span>Pista de {estacaoCfg.nome}</span>
+                <span>🏎️</span>
+                <span>Oficina de Kart • Escolha seu Modo</span>
               </div>
 
               <h3 className="font-display text-2xl sm:text-3xl font-bold text-slate-800 leading-tight">
-                Corrida de Kart do {perfil.nome_pet}! 🏎️
+                Corrida de Kart do {perfil.nome_pet}!
               </h3>
 
               <p className="text-xs sm:text-sm font-bold text-slate-600">
                 Desvie dos rivais e obstáculos, pegue moedinhas 🪙 e estrelas de Turbo ⭐!
               </p>
 
-              <div className="grid grid-cols-2 gap-2 text-left bg-sky-50 border-2 border-sky-100 rounded-2xl p-3 text-xs font-bold text-slate-700">
+              {/* Two Big Colorful Mode Buttons */}
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => iniciarLargada("campeonato")}
+                  className="w-full bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 hover:from-amber-500 hover:via-yellow-500 hover:to-orange-500 text-amber-950 rounded-2xl border-b-4 border-amber-600 active:border-b-0 active:translate-y-0.5 p-3.5 shadow-lg flex items-center justify-between gap-3 cursor-pointer transition text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-12 h-12 rounded-2xl bg-white/80 flex items-center justify-center text-amber-600 shrink-0 shadow-sm">
+                      <Trophy className="w-7 h-7 fill-amber-400" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-display font-bold text-base sm:text-lg leading-tight">
+                        Campeonato das 4 Estações
+                      </p>
+                      <p className="text-[11px] sm:text-xs font-extrabold text-amber-900/90">
+                        🌸 → ☀️ → 🍂 → ❄️ • +{PREMIO_CAMPEONATO_MOEDAS} Moedas + Taça Especial
+                      </p>
+                    </div>
+                  </div>
+                  <Play className="w-6 h-6 fill-amber-950 shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => iniciarLargada("livre")}
+                  className="w-full bg-gradient-to-r from-emerald-400 to-green-500 hover:from-emerald-500 hover:to-green-600 text-white rounded-2xl border-b-4 border-green-700 active:border-b-0 active:translate-y-0.5 p-3.5 shadow-lg flex items-center justify-between gap-3 cursor-pointer transition text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-12 h-12 rounded-2xl bg-white/25 flex items-center justify-center text-2xl shrink-0">
+                      {ESTACOES_CONFIG[perfil.estacao_atual].emoji}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-display font-bold text-base sm:text-lg leading-tight">
+                        Corrida Livre
+                      </p>
+                      <p className="text-[11px] sm:text-xs font-bold text-white/90">
+                        Pista de {ESTACOES_CONFIG[perfil.estacao_atual].nome} • Bata seu recorde!
+                      </p>
+                    </div>
+                  </div>
+                  <Play className="w-6 h-6 fill-white shrink-0" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-left bg-sky-50 border-2 border-sky-100 rounded-2xl p-2.5 text-[11px] sm:text-xs font-bold text-slate-700">
                 <div>
                   <p className="text-sky-700 font-extrabold mb-0.5">📱 Celular</p>
-                  <p>Botões ◀ ▶ ou arraste o dedo na pista!</p>
+                  <p>Botões ◀ ▶ ou arraste o dedo!</p>
                 </div>
                 <div>
                   <p className="text-sky-700 font-extrabold mb-0.5">💻 Computador</p>
-                  <p>Setas ◀ ▶ para dirigir e Espaço para Turbo!</p>
+                  <p>Setas ◀ ▶ e Espaço (Turbo)!</p>
                 </div>
               </div>
 
-              {recordeAtual.melhor_pontuacao > 0 && (
-                <div className="bg-amber-50 border-2 border-amber-200 rounded-2xl py-2 px-3 flex items-center justify-center gap-2 text-xs font-extrabold text-amber-900">
-                  <Trophy className="w-4 h-4 text-amber-500" />
-                  <span>
-                    Seu Recorde: {recordeAtual.melhor_pontuacao} pts •{" "}
-                    {recordeAtual.melhor_distancia}m
-                  </span>
+              {(recordeAtual.melhor_pontuacao > 0 ||
+                (recordeAtual.campeonatos_vencidos ?? 0) > 0) && (
+                <div className="bg-amber-50 border-2 border-amber-200 rounded-2xl py-2 px-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-extrabold text-amber-900">
+                  {recordeAtual.melhor_pontuacao > 0 && (
+                    <span className="flex items-center gap-1">
+                      <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                      Recorde: {recordeAtual.melhor_pontuacao} pts
+                    </span>
+                  )}
+                  {(recordeAtual.campeonatos_vencidos ?? 0) > 0 && (
+                    <span className="flex items-center gap-1 text-orange-700">
+                      <Crown className="w-3.5 h-3.5 text-amber-500" />
+                      {recordeAtual.campeonatos_vencidos}x Campeão
+                    </span>
+                  )}
                 </div>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* Championship Stage Interval Screen */}
+        {phase === "intervalo" && stageIndex < 3 && (
+          <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 z-20">
+            <div className="w-full max-w-md bg-white rounded-[2rem] border-4 border-emerald-300 shadow-2xl p-5 sm:p-6 text-center space-y-4">
+              <div className="inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-800 font-display font-bold text-xs px-3 py-1 rounded-full">
+                <Flag className="w-4 h-4" />
+                <span>Bandeirada de Chegada!</span>
+              </div>
+
+              <h3 className="font-display text-2xl sm:text-3xl font-bold text-slate-800 leading-tight">
+                Etapa {stageIndex + 1}/4 Concluída! 🎉
+              </h3>
+
+              <p className="text-base font-display font-bold text-sky-700">
+                Próxima parada:{" "}
+                {ESTACOES_CONFIG[CHAMPIONSHIP_STAGES[stageIndex + 1].estacao].emoji}{" "}
+                {ESTACOES_CONFIG[CHAMPIONSHIP_STAGES[stageIndex + 1].estacao].nome}!
+              </p>
+
+              <div className="bg-rose-50 border-2 border-rose-200 rounded-2xl p-3 flex items-center justify-center gap-2 text-sm font-extrabold text-rose-700">
+                <Heart className="w-5 h-5 fill-rose-500 text-rose-500 animate-pulse" />
+                <span>+1 Coração recuperado para a próxima pista!</span>
+              </div>
+
+              <div className="flex items-center justify-center gap-4 text-xs font-extrabold text-slate-600">
+                <span>🪙 {hud.coins} moedas coletadas</span>
+                <span>•</span>
+                <span>⭐ {hud.score} pts</span>
+              </div>
 
               <button
                 type="button"
-                onClick={iniciarLargada}
-                className="w-full bg-gradient-to-r from-emerald-400 to-green-500 hover:from-emerald-500 hover:to-green-600 text-white font-display font-bold text-xl py-3.5 rounded-2xl border-b-4 border-green-700 active:border-b-0 active:translate-y-0.5 shadow-lg flex items-center justify-center gap-2 cursor-pointer"
+                onClick={avancarProximaEtapa}
+                className="w-full bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-amber-950 font-display font-bold text-xl py-3.5 rounded-2xl border-b-4 border-orange-700 active:border-b-0 active:translate-y-0.5 shadow-lg flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Play className="w-6 h-6 fill-white" />
-                <span>LARGADA!</span>
+                <span>Próxima Pista</span>
+                <ArrowRight className="w-6 h-6" />
               </button>
             </div>
           </div>
@@ -1024,7 +1396,7 @@ export function KartRaceModal({
               <div className="flex gap-2.5">
                 <button
                   type="button"
-                  onClick={iniciarLargada}
+                  onClick={() => iniciarLargada("livre")}
                   className="flex-1 bg-gradient-to-r from-emerald-400 to-green-500 hover:from-emerald-500 hover:to-green-600 text-white font-display font-bold text-base py-3 rounded-2xl border-b-4 border-green-700 active:border-b-0 active:translate-y-0.5 shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
@@ -1034,6 +1406,162 @@ export function KartRaceModal({
                   type="button"
                   onClick={onFechar}
                   className="flex-1 bg-sky-500 hover:bg-sky-600 text-white font-display font-bold text-base py-3 rounded-2xl border-b-4 border-sky-700 active:border-b-0 active:translate-y-0.5 shadow-md cursor-pointer"
+                >
+                  Voltar ao Pet
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Championship Failed Screen */}
+        {phase === "campeonato_falhou" && finishResult && (
+          <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 z-20">
+            <div className="w-full max-w-md bg-white rounded-[2rem] border-4 border-sky-300 shadow-2xl p-5 sm:p-6 text-center space-y-4">
+              <div className="inline-flex items-center gap-1.5 bg-sky-100 text-sky-800 font-display font-bold text-xs px-3 py-1 rounded-full">
+                <span>🏎️</span>
+                <span>Fim da Tentativa</span>
+              </div>
+
+              <h3 className="font-display text-2xl sm:text-3xl font-bold text-slate-800 leading-tight">
+                Quase lá! Você chegou até a Etapa {finishResult.etapaAlcancada}/4 💪
+              </h3>
+
+              <p className="text-xs sm:text-sm font-bold text-slate-600">
+                {perfil.nome_pet} mandou super bem e você ficou com todas as moedas coletadas na pista!
+              </p>
+
+              {finishResult.erro ? (
+                <p className="text-xs font-bold text-rose-600 bg-rose-50 rounded-xl p-2">
+                  {finishResult.erro}
+                </p>
+              ) : (
+                <div className="bg-amber-50 border-2 border-amber-200 rounded-2xl p-3 flex items-center justify-center gap-4 font-display font-bold text-base">
+                  <span className="text-amber-700">
+                    +{finishResult.moedasGanhas} 🪙 Moedas
+                  </span>
+                  <span className="text-purple-700">
+                    +{finishResult.xpGanho} XP
+                  </span>
+                </div>
+              )}
+
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => iniciarLargada("campeonato")}
+                  className="flex-1 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-amber-950 font-display font-bold text-sm sm:text-base py-3 rounded-2xl border-b-4 border-orange-700 active:border-b-0 active:translate-y-0.5 shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Tentar Campeonato de Novo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onFechar}
+                  className="shrink-0 px-4 bg-sky-500 hover:bg-sky-600 text-white font-display font-bold text-sm sm:text-base py-3 rounded-2xl border-b-4 border-sky-700 active:border-b-0 active:translate-y-0.5 shadow-md cursor-pointer"
+                >
+                  Voltar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Champion Podium Screen with Confetti Rain! */}
+        {phase === "podio" && finishResult && (
+          <div className="absolute inset-0 bg-gradient-to-b from-indigo-950/95 via-purple-950/95 to-slate-950/95 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-20 overflow-hidden">
+            <style>{`
+              @keyframes confettiFall {
+                0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+                100% { transform: translateY(520px) rotate(540deg); opacity: 0.25; }
+              }
+            `}</style>
+
+            {/* Confetti Rain */}
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">
+              {CONFETTI_PIECES.map((c) => (
+                <span
+                  key={c.id}
+                  className="absolute top-0 w-2.5 h-3.5 rounded-xs"
+                  style={{
+                    left: c.left,
+                    backgroundColor: c.color,
+                    animation: `confettiFall ${c.duration} linear ${c.delay} infinite`,
+                  }}
+                />
+              ))}
+            </div>
+
+            <div className="relative z-10 w-full max-w-md bg-white rounded-[2rem] border-4 border-amber-300 shadow-2xl p-4 sm:p-6 text-center space-y-3">
+              <div className="inline-flex items-center gap-1.5 bg-gradient-to-r from-amber-400 to-orange-500 text-white font-display font-bold text-xs sm:text-sm px-4 py-1 rounded-full shadow animate-bounce">
+                <Crown className="w-4 h-4 fill-white" />
+                <span>CAMPEÃO DAS 4 ESTAÇÕES!</span>
+              </div>
+
+              <h3 className="font-display text-2xl sm:text-3xl font-bold text-slate-800 leading-tight">
+                Pódio de Campeão, {perfil.nome_jogador}! 🏆
+              </h3>
+
+              {/* Pet on Podium holding the Glowing 4 Seasons Cup */}
+              <div className="relative flex flex-col items-center pt-1">
+                <div className="flex items-end justify-center gap-1">
+                  <PetSvg
+                    tipo={perfil.tipo_pet}
+                    animacao="feliz"
+                    acessoriosEquipados={acessoriosEquipados}
+                    className="w-28 h-28 sm:w-32 sm:h-32"
+                  />
+                  <div className="w-20 h-20 sm:w-24 sm:h-24 -ml-4 mb-2 animate-bounce">
+                    <Taca4EstacoesSvg conquistada />
+                  </div>
+                </div>
+                <div className="w-44 h-10 bg-gradient-to-b from-amber-300 to-amber-500 rounded-t-2xl border-2 border-amber-600 shadow-inner flex items-center justify-center">
+                  <span className="font-display font-bold text-lg text-amber-950">
+                    🥇 1º LUGAR
+                  </span>
+                </div>
+              </div>
+
+              {finishResult.erro ? (
+                <p className="text-xs font-bold text-rose-600 bg-rose-50 rounded-xl p-2">
+                  {finishResult.erro}
+                </p>
+              ) : (
+                <div className="bg-gradient-to-r from-amber-50 via-yellow-50 to-emerald-50 border-2 border-amber-300 rounded-2xl p-3 space-y-1">
+                  <p className="font-display font-bold text-xs sm:text-sm text-amber-900 flex items-center justify-center gap-1">
+                    <Sparkles className="w-4 h-4 text-amber-500" />
+                    <span>Taça das 4 Estações guardada na Sala de Troféus!</span>
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-display font-bold text-sm sm:text-base">
+                    <span className="text-amber-700">
+                      +{finishResult.moedasGanhas} 🪙 Moedas
+                    </span>
+                    <span className="text-purple-700">
+                      +{finishResult.xpGanho} XP
+                    </span>
+                    <span className="text-pink-600">❤️ Alegria 100%</span>
+                  </div>
+                  {finishResult.subiuNivel && (
+                    <p className="text-xs font-extrabold text-violet-700">
+                      🎊 EBA! {perfil.nome_pet} subiu de nível!
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => iniciarLargada("campeonato")}
+                  className="flex-1 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-amber-950 font-display font-bold text-sm sm:text-base py-3 rounded-2xl border-b-4 border-orange-700 active:border-b-0 active:translate-y-0.5 shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Correr de Novo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onFechar}
+                  className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white font-display font-bold text-sm sm:text-base py-3 rounded-2xl border-b-4 border-emerald-700 active:border-b-0 active:translate-y-0.5 shadow-md cursor-pointer"
                 >
                   Voltar ao Pet
                 </button>
@@ -1125,6 +1653,8 @@ function drawRaceFrame(
   tipoPet: TipoPet,
   acessorios: CodigoAcessorio[],
   g: {
+    mode: RaceMode;
+    stageGoalZ: number;
     worldZ: number;
     playerX: number;
     steerVel: number;
@@ -1234,7 +1764,29 @@ function drawRaceFrame(
       x: cx + lane * rw,
       y: sy,
       scale: p,
+      cx,
+      rw,
     };
+  }
+
+  // 2.5 Draw Championship Finish Line banner across road
+  if (g.mode === "campeonato" && g.stageGoalZ > 0) {
+    const finishProj = projectZ(g.stageGoalZ, 0);
+    if (finishProj) {
+      const { y, cx, rw, scale } = finishProj;
+      const lineH = Math.max(4, scale * 14);
+      const squares = 10;
+      const sqW = (rw * 2) / squares;
+      for (let s = 0; s < squares; s++) {
+        ctx.fillStyle = s % 2 === 0 ? "#ffffff" : "#0f172a";
+        ctx.fillRect(cx - rw + s * sqW, y - lineH * 0.5, sqW + 0.5, lineH);
+      }
+      // Side checkered flags
+      const postH = Math.max(18, scale * 68);
+      ctx.fillStyle = "#facc15";
+      ctx.fillRect(cx - rw - 4, y - postH, 4, postH);
+      ctx.fillRect(cx + rw, y - postH, 4, postH);
+    }
   }
 
   // 3. Draw roadside scenery (far to near)

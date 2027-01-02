@@ -971,6 +971,7 @@ export function GameDashboard({
           <TrophyRoomPanel
             missoes={missoes}
             inventario={inventario}
+            recordeCorrida={estado.recordeCorrida}
             nomeJogador={perfil.nome_jogador}
             nomePet={perfil.nome_pet}
             estacaoAtual={perfil.estacao_atual}

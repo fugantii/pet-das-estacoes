@@ -13,6 +13,9 @@ export async function POST(request: NextRequest) {
       distancia?: unknown;
       moedasColetadas?: unknown;
       estacao?: unknown;
+      modo?: unknown;
+      campeonatoVencido?: unknown;
+      etapaAlcancada?: unknown;
     };
 
     const id = typeof body.id === "string" ? body.id.trim() : "";
@@ -36,12 +39,19 @@ export async function POST(request: NextRequest) {
     const moedasColetadas =
       typeof body.moedasColetadas === "number" &&
       Number.isFinite(body.moedasColetadas)
-        ? Math.max(0, Math.min(500, Math.round(body.moedasColetadas)))
+        ? Math.max(0, Math.min(1000, Math.round(body.moedasColetadas)))
         : 0;
 
     const estacao: Estacao = ESTACOES_LISTA.includes(body.estacao as Estacao)
       ? (body.estacao as Estacao)
       : "primavera";
+
+    const modo = body.modo === "campeonato" ? "campeonato" : "livre";
+    const campeonatoVencido = body.campeonatoVencido === true;
+    const etapaAlcancada =
+      typeof body.etapaAlcancada === "number" && Number.isFinite(body.etapaAlcancada)
+        ? Math.max(1, Math.min(4, Math.round(body.etapaAlcancada)))
+        : 1;
 
     const resultado = await salvarResultadoCorridaNoBanco({
       jogadorId: id,
@@ -49,6 +59,9 @@ export async function POST(request: NextRequest) {
       distancia,
       moedasColetadas,
       estacao,
+      modo,
+      campeonatoVencido,
+      etapaAlcancada,
     });
 
     if (!resultado.ok) {

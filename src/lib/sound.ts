@@ -475,3 +475,76 @@ export function tocarSomChegadaCorrida(novoRecorde: boolean): void {
     });
   }
 }
+
+/** Som alegre de bandeirada ao completar uma etapa do Campeonato */
+export function tocarSomBandeiradaEtapa(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const notas = [
+    { freq: 587.33, offset: 0, dur: 0.09 }, // D5
+    { freq: 739.99, offset: 0.08, dur: 0.09 }, // F#5
+    { freq: 880.0, offset: 0.16, dur: 0.11 }, // A5
+    { freq: 1174.66, offset: 0.27, dur: 0.28 }, // D6
+  ];
+
+  for (const n of notas) {
+    playTone(ctx, {
+      freq: n.freq,
+      type: "triangle",
+      startOffset: n.offset,
+      duration: n.dur,
+      volume: 0.16,
+    });
+  }
+}
+
+/** Fanfarra clássica de pódio de videogame ao vencer o Campeonato das 4 Estações */
+export function tocarSomFanfarraCampeonato(): void {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  // Classic 8-bit/16-bit podium fanfare: C5-E5-G5-C6, G5-C6!
+  const melodia = [
+    { freq: 523.25, offset: 0.0, dur: 0.11 }, // C5
+    { freq: 659.25, offset: 0.1, dur: 0.11 }, // E5
+    { freq: 783.99, offset: 0.2, dur: 0.11 }, // G5
+    { freq: 1046.5, offset: 0.31, dur: 0.22 }, // C6
+    { freq: 783.99, offset: 0.54, dur: 0.12 }, // G5
+    { freq: 880.0, offset: 0.66, dur: 0.12 }, // A5
+    { freq: 987.77, offset: 0.78, dur: 0.12 }, // B5
+    { freq: 1046.5, offset: 0.91, dur: 0.52 }, // C6 (hold)
+  ];
+
+  for (const n of melodia) {
+    playTone(ctx, {
+      freq: n.freq,
+      type: "triangle",
+      startOffset: n.offset,
+      duration: n.dur,
+      volume: 0.18,
+    });
+    // Harmony octave sparkle
+    playTone(ctx, {
+      freq: n.freq * 1.5,
+      type: "sine",
+      startOffset: n.offset,
+      duration: n.dur * 0.85,
+      volume: 0.055,
+    });
+  }
+
+  // Final celebratory chord
+  const acorde = [523.25, 659.25, 783.99, 1046.5];
+  for (const freq of acorde) {
+    playTone(ctx, {
+      freq,
+      type: "sine",
+      startOffset: 0.91,
+      duration: 0.55,
+      volume: 0.07,
+    });
+  }
+}

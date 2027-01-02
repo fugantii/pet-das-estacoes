@@ -108,11 +108,16 @@ export interface ComidaDefinicao {
   };
 }
 
+export const TROFEU_CAMPEONATO_CODIGO = "taca_4_estacoes";
+export const PREMIO_CAMPEONATO_MOEDAS = 150;
+
 export interface RecordeCorrida {
   melhor_pontuacao: number;
   melhor_distancia: number;
   total_corridas: number;
   melhor_estacao: Estacao;
+  campeonatos_vencidos?: number;
+  melhor_pontuacao_campeonato?: number;
 }
 
 export interface PetGameState {

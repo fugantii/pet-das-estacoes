@@ -7,14 +7,17 @@ import {
   ESTACOES_CONFIG,
   ESTACOES_LISTA,
   getMissoesDaEstacao,
+  TROFEU_CAMPEONATO_CODIGO,
   type Estacao,
   type ItemInventario,
   type ProgressoMissoesMapa,
+  type RecordeCorrida,
 } from "@/lib/game";
 
 interface TrophyRoomPanelProps {
   missoes: ProgressoMissoesMapa;
   inventario: ItemInventario[];
+  recordeCorrida?: RecordeCorrida;
   nomeJogador: string;
   nomePet: string;
   estacaoAtual: Estacao;
@@ -64,6 +67,7 @@ const MEDAL_COLORS: Record<
 export function TrophyRoomPanel({
   missoes,
   inventario,
+  recordeCorrida,
   nomeJogador,
   nomePet,
   estacaoAtual,
@@ -83,6 +87,16 @@ export function TrophyRoomPanel({
   const acessoriosColecionados = ACESSORIOS_CATALOG.filter((a) =>
     inventario.some((i) => i.codigo_item === a.codigo && i.quantidade > 0)
   ).length;
+  const tacaInventario =
+    inventario.find((i) => i.codigo_item === TROFEU_CAMPEONATO_CODIGO)
+      ?.quantidade ?? 0;
+  const campeonatosVencidos = Math.max(
+    recordeCorrida?.campeonatos_vencidos ?? 0,
+    tacaInventario
+  );
+  const melhorPontuacaoCamp =
+    recordeCorrida?.melhor_pontuacao_campeonato ?? 0;
+  const temTaca = campeonatosVencidos > 0;
 
   return (
     <section className="bg-white/95 backdrop-blur-md rounded-3xl border-4 border-white shadow-[0_12px_32px_rgba(15,23,42,0.1)] p-4 sm:p-5 space-y-4">
@@ -131,6 +145,60 @@ export function TrophyRoomPanel({
           <p className="text-[11px] sm:text-xs font-extrabold text-sky-700 mt-1">
             Acessórios
           </p>
+        </div>
+      </div>
+
+      {/* Featured Trophy: Taça das 4 Estações (Copa de Kart) */}
+      <div
+        className={`rounded-3xl border-2 p-4 flex items-center gap-4 transition ${
+          temTaca
+            ? "bg-gradient-to-r from-amber-100 via-yellow-50 to-orange-100 border-amber-400 shadow-md"
+            : "bg-slate-50/95 border-slate-200"
+        }`}
+      >
+        <div className="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center">
+          <Taca4EstacoesSvg conquistada={temTaca} />
+          {!temTaca && (
+            <span className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-slate-200 border-2 border-white flex items-center justify-center text-slate-500">
+              <Lock className="w-3.5 h-3.5" />
+            </span>
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <h3 className="font-display font-bold text-base sm:text-lg text-slate-800 flex items-center gap-1.5">
+              <span>Taça das 4 Estações</span>
+              {temTaca && <Sparkles className="w-4 h-4 text-amber-500" />}
+            </h3>
+            {temTaca && (
+              <span className="text-xs font-extrabold bg-gradient-to-r from-amber-400 to-orange-400 text-amber-950 px-2.5 py-0.5 rounded-full shadow-xs">
+                {campeonatosVencidos}x Campeão 🏆
+              </span>
+            )}
+          </div>
+
+          {temTaca ? (
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-emerald-700 flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  Copa das 4 Estações vencida {campeonatosVencidos}{" "}
+                  {campeonatosVencidos === 1 ? "vez" : "vezes"}!
+                </span>
+              </p>
+              {melhorPontuacaoCamp > 0 && (
+                <p className="text-[11px] font-extrabold text-amber-800">
+                  🏎️ Melhor pontuação no Campeonato: {melhorPontuacaoCamp} pts
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs font-semibold text-slate-500">
+              Complete as 4 pistas seguidas (Primavera → Verão → Outono → Inverno) no{" "}
+              <strong className="text-amber-700">Campeonato de Kart</strong> para conquistar esta taça brilhante!
+            </p>
+          )}
         </div>
       </div>
 
@@ -279,6 +347,115 @@ function MedalhaEstacaoSvg({
       >
         {emoji}
       </text>
+    </svg>
+  );
+}
+
+export function Taca4EstacoesSvg({
+  conquistada = true,
+  className = "w-full h-full",
+}: {
+  conquistada?: boolean;
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 120 120"
+      className={`${className} ${
+        conquistada ? "drop-shadow-[0_6px_12px_rgba(245,158,11,0.45)]" : "opacity-45 grayscale"
+      }`}
+      role="img"
+      aria-label="Taça das 4 Estações"
+    >
+      <defs>
+        <linearGradient id="cupGold" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#FEF08A" />
+          <stop offset="45%" stopColor="#FACC15" />
+          <stop offset="100%" stopColor="#D97706" />
+        </linearGradient>
+        <linearGradient id="cupShine" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.85" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+
+      {/* Sparkles */}
+      {conquistada && (
+        <g fill="#FDE047">
+          <path d="M18 22 L20 28 L26 30 L20 32 L18 38 L16 32 L10 30 L16 28 Z" />
+          <path d="M102 18 L104 23 L109 25 L104 27 L102 32 L100 27 L95 25 L100 23 Z" />
+          <circle cx="96" cy="56" r="2.5" fill="#FFFBEB" />
+          <circle cx="24" cy="54" r="2" fill="#FFFBEB" />
+        </g>
+      )}
+
+      {/* Left & Right Handles */}
+      <path
+        d="M32 30 C14 30 14 58 34 60"
+        fill="none"
+        stroke="#F59E0B"
+        strokeWidth="7"
+        strokeLinecap="round"
+      />
+      <path
+        d="M88 30 C106 30 106 58 86 60"
+        fill="none"
+        stroke="#F59E0B"
+        strokeWidth="7"
+        strokeLinecap="round"
+      />
+
+      {/* Cup Bowl */}
+      <path
+        d="M30 22 H90 L84 58 C82 72 72 80 60 80 C48 80 38 72 36 58 Z"
+        fill="url(#cupGold)"
+        stroke="#B45309"
+        strokeWidth="2.5"
+      />
+
+      {/* Shine highlight */}
+      <path
+        d="M37 26 H50 L47 56 C46 65 50 72 55 75 C46 74 40 66 39 56 Z"
+        fill="url(#cupShine)"
+      />
+
+      {/* Rim */}
+      <rect
+        x="26"
+        y="17"
+        width="68"
+        height="8"
+        rx="4"
+        fill="#FDE047"
+        stroke="#B45309"
+        strokeWidth="2"
+      />
+
+      {/* 4 Seasonal Gems on the Cup */}
+      <circle cx="44" cy="40" r="5" fill="#EC4899" stroke="#FFFFFF" strokeWidth="1.5" />
+      <circle cx="55" cy="40" r="5" fill="#F97316" stroke="#FFFFFF" strokeWidth="1.5" />
+      <circle cx="65" cy="40" r="5" fill="#D97706" stroke="#FFFFFF" strokeWidth="1.5" />
+      <circle cx="76" cy="40" r="5" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="1.5" />
+
+      {/* Center Star */}
+      <polygon
+        points="60,49 63,56 71,56 65,61 67,68 60,64 53,68 55,61 49,56 57,56"
+        fill="#FFFBEB"
+        stroke="#B45309"
+        strokeWidth="1.2"
+      />
+
+      {/* Stem */}
+      <rect x="54" y="79" width="12" height="16" rx="3" fill="url(#cupGold)" stroke="#B45309" strokeWidth="2" />
+
+      {/* Pedestal Base */}
+      <path
+        d="M36 95 H84 L88 107 H32 Z"
+        fill="#78350F"
+        stroke="#451A03"
+        strokeWidth="2"
+      />
+      <rect x="44" y="98" width="32" height="6" rx="2" fill="#FDE047" />
     </svg>
   );
 }

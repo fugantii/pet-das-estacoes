@@ -12,6 +12,8 @@ import {
   getComidaPorCodigo,
   getMissaoPorCodigo,
   getMissoesDaEstacao,
+  PREMIO_CAMPEONATO_MOEDAS,
+  TROFEU_CAMPEONATO_CODIGO,
   type CodigoAcessorio,
   type CodigoComida,
   type CodigoMissao,
@@ -170,6 +172,8 @@ interface RecordeCorridaRow {
   melhor_distancia: number;
   total_corridas: number;
   melhor_estacao: Estacao;
+  campeonatos_vencidos: number;
+  melhor_pontuacao_campeonato: number;
 }
 
 export async function buscarRecordeCorrida(
@@ -177,7 +181,13 @@ export async function buscarRecordeCorrida(
 ): Promise<RecordeCorrida> {
   const sql = getSql();
   const rows = (await sql`
-    SELECT melhor_pontuacao, melhor_distancia, total_corridas, melhor_estacao
+    SELECT
+      melhor_pontuacao,
+      melhor_distancia,
+      total_corridas,
+      melhor_estacao,
+      campeonatos_vencidos,
+      melhor_pontuacao_campeonato
     FROM corrida_recordes
     WHERE jogador_id = ${jogadorId}
     LIMIT 1
@@ -189,6 +199,8 @@ export async function buscarRecordeCorrida(
       melhor_distancia: 0,
       total_corridas: 0,
       melhor_estacao: "primavera",
+      campeonatos_vencidos: 0,
+      melhor_pontuacao_campeonato: 0,
     };
   }
 
@@ -200,6 +212,8 @@ export async function buscarRecordeCorrida(
     melhor_estacao: ESTACOES_LISTA.includes(row.melhor_estacao)
       ? row.melhor_estacao
       : "primavera",
+    campeonatos_vencidos: Number(row.campeonatos_vencidos) || 0,
+    melhor_pontuacao_campeonato: Number(row.melhor_pontuacao_campeonato) || 0,
   };
 }
 
@@ -360,6 +374,8 @@ export async function criarNovoPet(params: {
       melhor_distancia: 0,
       total_corridas: 0,
       melhor_estacao: estacao,
+      campeonatos_vencidos: 0,
+      melhor_pontuacao_campeonato: 0,
     },
   };
 }
@@ -918,6 +934,9 @@ export async function salvarResultadoCorridaNoBanco(params: {
   distancia: number;
   moedasColetadas: number;
   estacao: Estacao;
+  modo?: "livre" | "campeonato";
+  campeonatoVencido?: boolean;
+  etapaAlcancada?: number;
 }): Promise<
   | {
       ok: true;
@@ -930,7 +949,16 @@ export async function salvarResultadoCorridaNoBanco(params: {
     }
   | { ok: false; error: string; status: number }
 > {
-  const { jogadorId, pontuacao, distancia, moedasColetadas, estacao } = params;
+  const {
+    jogadorId,
+    pontuacao,
+    distancia,
+    moedasColetadas,
+    estacao,
+    modo = "livre",
+    campeonatoVencido = false,
+    etapaAlcancada = 1,
+  } = params;
   const estadoAtual = await buscarPetPorJogadorId(jogadorId);
   if (!estadoAtual) {
     return { ok: false, error: "Bichinho não encontrado.", status: 404 };
@@ -941,11 +969,15 @@ export async function salvarResultadoCorridaNoBanco(params: {
     melhor_distancia: 0,
     total_corridas: 0,
     melhor_estacao: estacao,
+    campeonatos_vencidos: 0,
+    melhor_pontuacao_campeonato: 0,
   };
 
-  const novoRecorde =
-    pontuacao > recordeAnterior.melhor_pontuacao ||
-    (recordeAnterior.total_corridas === 0 && pontuacao > 0);
+  const isCampeonato = modo === "campeonato";
+  const novoRecorde = isCampeonato
+    ? pontuacao > (recordeAnterior.melhor_pontuacao_campeonato ?? 0)
+    : pontuacao > recordeAnterior.melhor_pontuacao ||
+      (recordeAnterior.total_corridas === 0 && pontuacao > 0);
 
   const melhorPontuacao = Math.max(recordeAnterior.melhor_pontuacao, pontuacao);
   const melhorDistancia = Math.max(recordeAnterior.melhor_distancia, distancia);
@@ -953,6 +985,10 @@ export async function salvarResultadoCorridaNoBanco(params: {
     pontuacao >= recordeAnterior.melhor_pontuacao
       ? estacao
       : recordeAnterior.melhor_estacao;
+  const melhorPontuacaoCamp = isCampeonato
+    ? Math.max(recordeAnterior.melhor_pontuacao_campeonato ?? 0, pontuacao)
+    : recordeAnterior.melhor_pontuacao_campeonato ?? 0;
+  const campInc = isCampeonato && campeonatoVencido ? 1 : 0;
 
   const sql = getSql();
   await sql`
@@ -962,6 +998,8 @@ export async function salvarResultadoCorridaNoBanco(params: {
       melhor_distancia,
       total_corridas,
       melhor_estacao,
+      campeonatos_vencidos,
+      melhor_pontuacao_campeonato,
       atualizado_em
     )
     VALUES (
@@ -970,6 +1008,8 @@ export async function salvarResultadoCorridaNoBanco(params: {
       ${melhorDistancia},
       1,
       ${melhorEstacao},
+      ${campInc},
+      ${melhorPontuacaoCamp},
       NOW()
     )
     ON CONFLICT (jogador_id)
@@ -981,18 +1021,61 @@ export async function salvarResultadoCorridaNoBanco(params: {
         WHEN ${pontuacao} >= corrida_recordes.melhor_pontuacao THEN ${estacao}
         ELSE corrida_recordes.melhor_estacao
       END,
+      campeonatos_vencidos = corrida_recordes.campeonatos_vencidos + ${campInc},
+      melhor_pontuacao_campeonato = GREATEST(
+        corrida_recordes.melhor_pontuacao_campeonato,
+        ${isCampeonato ? pontuacao : 0}
+      ),
       atualizado_em = NOW()
   `;
 
+  if (isCampeonato && campeonatoVencido) {
+    await sql`
+      INSERT INTO inventario_itens (
+        jogador_id,
+        codigo_item,
+        nome_item,
+        categoria,
+        quantidade
+      )
+      VALUES (
+        ${jogadorId},
+        ${TROFEU_CAMPEONATO_CODIGO},
+        'Taça das 4 Estações',
+        'trofeu',
+        1
+      )
+      ON CONFLICT (jogador_id, codigo_item)
+      DO UPDATE SET quantidade = inventario_itens.quantidade + 1
+    `;
+  }
+
   // Convert race performance into real Coins + XP for the pet
-  const moedasBase = Math.max(
-    5,
-    Math.min(80, moedasColetadas + Math.floor(pontuacao / 30))
-  );
-  const xpGanho = Math.max(
-    10,
-    Math.min(100, 10 + Math.floor(distancia / 25) + moedasColetadas * 2)
-  );
+  let moedasBase: number;
+  let xpGanho: number;
+  let alegriaDelta = 22;
+
+  if (isCampeonato && campeonatoVencido) {
+    moedasBase = moedasColetadas + PREMIO_CAMPEONATO_MOEDAS;
+    xpGanho = Math.max(150, 140 + Math.floor(distancia / 40) + moedasColetadas);
+    alegriaDelta = 100;
+  } else if (isCampeonato) {
+    moedasBase = Math.max(5, moedasColetadas);
+    xpGanho = Math.max(
+      15,
+      Math.min(120, 15 + etapaAlcancada * 12 + moedasColetadas)
+    );
+    alegriaDelta = 15;
+  } else {
+    moedasBase = Math.max(
+      5,
+      Math.min(80, moedasColetadas + Math.floor(pontuacao / 30))
+    );
+    xpGanho = Math.max(
+      10,
+      Math.min(100, 10 + Math.floor(distancia / 25) + moedasColetadas * 2)
+    );
+  }
 
   const decaimento = calcularDecaimento(estadoAtual.status);
   const statusBase = decaimento.mudou ? decaimento.status : estadoAtual.status;
@@ -1000,7 +1083,10 @@ export async function salvarResultadoCorridaNoBanco(params: {
   const novoStatus: StatusPet = {
     fome: clampStatus(statusBase.fome - 4),
     energia: clampStatus(statusBase.energia - 6),
-    alegria: clampStatus(statusBase.alegria + 22),
+    alegria:
+      isCampeonato && campeonatoVencido
+        ? 100
+        : clampStatus(statusBase.alegria + alegriaDelta),
     higiene: clampStatus(statusBase.higiene - 3),
     ultima_atualizacao: new Date().toISOString(),
   };
@@ -1012,10 +1098,19 @@ export async function salvarResultadoCorridaNoBanco(params: {
   );
 
   await salvarEstadoPet(recompensa.novoPerfil, novoStatus);
-  const recordeAtualizado = await buscarRecordeCorrida(jogadorId);
+  const [recordeAtualizado, inventarioAtualizado] = await Promise.all([
+    buscarRecordeCorrida(jogadorId),
+    isCampeonato && campeonatoVencido
+      ? buscarInventario(jogadorId)
+      : Promise.resolve(estadoAtual.inventario),
+  ]);
 
   let reacao = `🏎️ Que corrida incrível! ${estadoAtual.perfil.nome_pet} fez ${pontuacao} pts e ganhou +${recompensa.totalMoedasGanhas} moedas e +${xpGanho} XP!`;
-  if (novoRecorde) {
+  if (isCampeonato && campeonatoVencido) {
+    reacao = `🏆 CAMPEÃO DAS 4 ESTAÇÕES! ${estadoAtual.perfil.nome_pet} venceu a Copa e ganhou a Taça Especial + ${recompensa.totalMoedasGanhas} 🪙 + ${xpGanho} XP!`;
+  } else if (isCampeonato) {
+    reacao = `🏁 Quase lá! ${estadoAtual.perfil.nome_pet} chegou até a Etapa ${etapaAlcancada}/4 e levou +${recompensa.totalMoedasGanhas} moedas e +${xpGanho} XP!`;
+  } else if (novoRecorde) {
     reacao = `🏆 NOVO RECORDE na pista! ${estadoAtual.perfil.nome_pet} brilhou com ${pontuacao} pts (+${recompensa.totalMoedasGanhas} 🪙 e +${xpGanho} XP)!`;
   } else if (recompensa.subiuNivel) {
     reacao = `🎉 UAU! Depois da corrida, ${estadoAtual.perfil.nome_pet} subiu para o Nível ${recompensa.novoPerfil.nivel}!`;
@@ -1027,7 +1122,7 @@ export async function salvarResultadoCorridaNoBanco(params: {
       perfil: recompensa.novoPerfil,
       status: novoStatus,
       missoes: estadoAtual.missoes,
-      inventario: estadoAtual.inventario,
+      inventario: inventarioAtualizado,
       recordeCorrida: recordeAtualizado,
     },
     novoRecorde,
